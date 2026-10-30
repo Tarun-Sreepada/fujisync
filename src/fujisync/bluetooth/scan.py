@@ -1,15 +1,22 @@
 """Finding the camera, and keeping BlueZ out of stuck states."""
 import asyncio
+import shutil
 import subprocess
 
 from bleak import BleakScanner
 
 from fujisync import ui
+from fujisync.system import LINUX, OS
 from fujisync.bluetooth.uuids import ADV_TYPE_TOKEN, FUJI_COMPANY_ID
 
 
 def reset_bluez(address):
-    """Clear a stuck Pair/Connect in BlueZ; otherwise every Connect fails with InProgress."""
+    """Clear a stuck Pair/Connect in BlueZ; otherwise every Connect fails with InProgress.
+
+    Only BlueZ (Linux) gets stuck this way; CoreBluetooth and WinRT need no reset.
+    """
+    if OS != LINUX or not shutil.which("busctl"):
+        return
     path = "/org/bluez/hci0/dev_" + address.upper().replace(":", "_")
     for method in ("CancelPairing", "Disconnect"):
         subprocess.run(["busctl", "call", "org.bluez", path, "org.bluez.Device1", method],
@@ -41,7 +48,7 @@ async def find_camera(address=None, want_token=False, timeout=15):
         token = advertised_token(adv)
         if want_token and not token:
             return
-        found.set_result((dev, adv.local_name, token))
+        found.set_result((dev, adv.local_name or dev.name or "camera", token))
 
     async with BleakScanner(on_advert):
         try:
