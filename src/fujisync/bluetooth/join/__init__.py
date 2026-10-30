@@ -1,7 +1,8 @@
 """Join the camera's access point with the OS's own network tools.
 
-Every backend ends with the laptop on the camera's network (DHCP if it answers, otherwise a
-random static address from net.py, checked for conflicts where the OS allows) and avoids making the camera the default route where the OS allows it.
+Every backend puts the laptop on the camera's network: macOS and Windows try DHCP first, then
+fall back to a random static address from net.py; Linux always uses one, checked for conflicts.
+None of them make the camera the default route where the OS allows it.
 """
 from fujisync.system import LINUX, MACOS, OS, WINDOWS
 
