@@ -39,7 +39,7 @@ and the camera's Wi-Fi is joined with the OS's own tools:
 |---|---|---|---|
 | Linux | BlueZ | NetworkManager (`nmcli`) | Keeps your normal network as the default route. |
 | macOS | CoreBluetooth | `networksetup` | Allow Bluetooth for your terminal in System Settings > Privacy & Security. The Mac leaves its normal Wi-Fi while joined; the Wi-Fi service goes back to DHCP on exit. |
-| Windows | WinRT | `netsh` | Run from an Administrator shell (needed for the static IP). The adapter goes back to DHCP on exit. |
+| Windows | WinRT | `netsh` + PowerShell | Turn on Location services and allow desktop apps to use them (Windows needs this for Wi-Fi commands). If the camera gives no address, run from an Administrator shell so a static IP can be set; the adapter goes back to DHCP on exit. |
 
 Pairings are per-OS: macOS identifies the camera by a CoreBluetooth UUID, not its MAC
 address, so run `fujisync pair` again on each machine.
