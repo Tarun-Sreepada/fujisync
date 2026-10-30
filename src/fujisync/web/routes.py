@@ -1,0 +1,181 @@
+"""Every URL the app answers, as small functions in one routing table."""
+import asyncio
+from pathlib import Path
+
+import plotly.offline
+
+from fujisync import actions
+from fujisync.config import CAMERA_THUMBS, LIBRARY_THUMBS, PHOTO_DIR
+from fujisync.bluetooth import pairing, store
+from fujisync.camera import PTPError
+from fujisync.library import indexer
+from fujisync.web import views
+from fujisync.web.jobs import Job
+from fujisync.web.live import LiveSession
+from fujisync.web.responses import FileResponse, Response, StreamResponse, error, json_response
+from fujisync.web.reload import code_changed
+
+STATIC = Path(__file__).parent / "static"
+JOB = Job()
+LIVE = LiveSession()
+_PLOTLY_JS = None
+
+
+# ---- pages & static ----
+def index(req):
+    return FileResponse(STATIC / "index.html")
+
+
+def static(req, name):
+    return FileResponse(STATIC / name)
+
+
+def plotly_js(req):
+    global _PLOTLY_JS
+    _PLOTLY_JS = _PLOTLY_JS or plotly.offline.get_plotlyjs().encode()
+    return Response(200, _PLOTLY_JS, "application/javascript")
+
+
+def library_thumb(req, name):
+    return FileResponse(LIBRARY_THUMBS / name)
+
+
+def camera_thumb(req, name):
+    return FileResponse(CAMERA_THUMBS / name)
+
+
+# ---- data ----
+def status(req):
+    p = store.load()
+    return json_response({
+        "paired": p and {"name": p.name, "firmware": p.firmware, "address": p.address},
+        "dest": str(PHOTO_DIR), "job": JOB.snapshot(), "live": LIVE.on, "shots": LIVE.shots,
+        "stale": code_changed(),
+    })
+
+
+def library(req):
+    return json_response(views.library())
+
+
+def stats(req):
+    return json_response(views.stats(req.query))
+
+
+def photo_file(req):
+    path = req.query.get("path", "")
+    if path not in views.library_paths():  # only files in the library index
+        return error("not in library", 403)
+    return FileResponse(Path(path))
+
+
+# ---- jobs ----
+def _start(name, fn):
+    if LIVE.on and name != "Live view":
+        return error("Stop live view first", 409)
+    if not JOB.start(name, fn):
+        return error(f"{JOB.name} is still running", 409)
+    return json_response({"started": name}, 202)
+
+
+def start_pair(req):
+    return _start("Pairing", lambda: asyncio.run(pairing.pair()))
+
+
+def start_sync(req):
+    return _start("Thumbnail sync", actions.sync_thumbnails)
+
+
+def start_download(req):
+    keys = req.json.get("keys") or []
+    if not keys:
+        return error("Nothing selected")
+    return _start("Download", lambda: actions.download(keys))
+
+
+def start_index(req):
+    return _start("Indexing", indexer.index)
+
+
+# ---- live view ----
+def live_start(req):
+    return _start("Live view", LIVE.start)
+
+
+def live_shoot(req):
+    try:
+        LIVE.shoot()
+    except Exception as e:
+        return error(str(e), 500)
+    return json_response({"ok": True, "shots": LIVE.shots})
+
+
+def live_exposure(req):
+    try:
+        return json_response(LIVE.exposure().as_dict())
+    except Exception as e:
+        return error(str(e), 409)
+
+
+def live_step(req):
+    try:
+        return json_response(LIVE.step(req.json.get("setting"), int(req.json.get("delta", 0))).as_dict())
+    except PTPError as e:
+        return error(f"Camera refused (0x{e.code:04X}). Is that dial set to A?", 409)
+    except Exception as e:
+        return error(str(e), 400)
+
+
+def live_stop(req):
+    LIVE.stop()
+    return json_response({"ok": True})
+
+
+def live_last_shot(req):
+    if not LIVE.last_shot:
+        return error("no shot yet", 404)
+    return Response(200, LIVE.last_shot, "image/jpeg")
+
+
+def live_stream(req):
+    if not LIVE.on:
+        return error("live view is not running", 409)
+    stream = LIVE.cam.stream
+
+    def frames():
+        last = 0
+        while stream.running:
+            got = stream.wait_frame(last, timeout=5)
+            if got:
+                last, jpg = got
+                yield jpg
+
+    return StreamResponse(frames)
+
+
+GET = {
+    "/": index,
+    "/api/status": status,
+    "/api/library": library,
+    "/api/stats": stats,
+    "/api/file": photo_file,
+    "/api/live.mjpg": live_stream,
+    "/api/live/last-shot.jpg": live_last_shot,
+    "/api/live/exposure": live_exposure,
+    "/static/plotly.min.js": plotly_js,
+}
+GET_PREFIX = {  # prefix -> handler(req, filename)
+    "/static/": static,
+    "/thumbs/library/": library_thumb,
+    "/thumbs/camera/": camera_thumb,
+}
+POST = {
+    "/api/pair": start_pair,
+    "/api/sync": start_sync,
+    "/api/download": start_download,
+    "/api/index": start_index,
+    "/api/live/start": live_start,
+    "/api/live/shoot": live_shoot,
+    "/api/live/stop": live_stop,
+    "/api/live/step": live_step,
+}

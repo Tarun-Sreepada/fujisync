@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# uv / tooling
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local data (never commit photos or pairing tokens)
+*.JPG
+*.jpg
+*.RAF
+*.raf
+camera.json
+library.db
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

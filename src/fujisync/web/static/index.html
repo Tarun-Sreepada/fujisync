@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuji Sync</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/plotly.min.js"></script>
+</head>
+<body>
+<nav>
+  <span class="brand">Fuji Sync</span>
+  <button class="tab" data-page="camera">Camera</button>
+  <button class="tab" data-page="live">Live</button>
+  <button class="tab" data-page="library">Library</button>
+  <button class="tab" data-page="stats">Stats</button>
+  <span class="spacer"></span>
+  <button class="btn" id="theme" type="button">Theme</button>
+</nav>
+<div class="banner" id="stale">The app was updated. Restart it (Ctrl+C, then <code>fujisync app</code>) to use the new version.</div>
+
+<main>
+  <!-- Camera: pairing, sync, activity log -->
+  <section class="page" id="camera">
+    <div class="cards">
+      <div class="card">
+        <h2>Camera</h2>
+        <div class="status"><span class="dot" id="pairdot"></span><span id="pairtext">Checking…</span></div>
+        <dl class="kv" id="pairinfo"></dl>
+        <h2 class="mt">Pair a camera</h2>
+        <ol>
+          <li>Camera: MENU → Network/USB Setting → Bluetooth Settings → <b>Pairing Registration</b>.</li>
+          <li>Click Pair and stay on that screen until it finishes.</li>
+        </ol>
+        <button class="btn" id="pairbtn" type="button">Pair</button>
+      </div>
+      <div class="card">
+        <h2>Sync with camera</h2>
+        <ol>
+          <li>Camera on, Bluetooth on, showing the normal shooting screen.</li>
+          <li>Sync fetches thumbnails only. Pick photos in Library to download full files.</li>
+        </ol>
+        <dl class="kv"><dt>Saving to</dt><dd id="dest"></dd></dl>
+        <button class="btn primary" id="syncbtn" type="button">Sync thumbnails</button>
+        <button class="btn" id="indexbtn" type="button">Rescan folder</button>
+        <p class="fine">Read-only: never deletes, uploads, or changes camera settings. Wireless gives JPEGs only; RAF needs USB.</p>
+      </div>
+    </div>
+    <div class="card mt">
+      <h2>Activity</h2>
+      <div id="jobline" class="jobline">Idle</div>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+  <!-- Live view & remote shooting -->
+  <section class="page" id="live">
+    <div class="livewrap">
+      <div class="stagebox" id="stagebox">
+        <img id="liveimg" alt="Camera live view">
+        <img id="reviewimg" alt="Last shot">
+        <span class="reviewtag">Review</span>
+        <div class="liveidle">
+          <p><b>Live view is off.</b></p>
+          <p>Camera on, Bluetooth on, normal shooting screen. Start connects over Bluetooth and Wi-Fi (~20 s).</p>
+        </div>
+      </div>
+      <div class="livebar">
+        <button class="btn" id="livestart" type="button">Start live view</button>
+        <button class="shutter" id="shoot" type="button" aria-label="Take picture (Space)" disabled></button>
+        <button class="btn" id="livestop" type="button" disabled>Stop</button>
+        <label class="inline">Review
+          <select id="reviewsecs">
+            <option value="0">Off</option><option value="1">1 s</option><option value="2">2 s</option>
+            <option value="3">3 s</option><option value="5">5 s</option>
+          </select>
+        </label>
+      </div>
+      <div class="exposure" id="exposure">
+        <div class="ctl" data-setting="shutter"><span class="lbl">Shutter</span>
+          <button class="btn step" data-delta="-1" aria-label="Slower shutter">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Faster shutter">+</button></div>
+        <div class="ctl" data-setting="aperture"><span class="lbl">Aperture</span>
+          <button class="btn step" data-delta="-1" aria-label="Wider aperture">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Smaller aperture">+</button></div>
+        <div class="ctl" data-setting="exposure"><span class="lbl">Exp. comp.</span>
+          <button class="btn step" data-delta="-1" aria-label="Darker">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Brighter">+</button></div>
+        <div class="ctl readonly"><span class="lbl">ISO</span><b class="val" id="isoval">–</b></div>
+      </div>
+      <p class="livemsg" id="livemsg">Shooting saves photos to the camera's card. Press Space to shoot.</p>
+    </div>
+  </section>
+
+  <!-- Library: camera roll + downloaded files -->
+  <section class="page" id="library">
+    <div class="toolbar">
+      <label>Show<select id="fwhere"><option value="">All photos</option><option value="camera">Only on camera</option><option value="local">Downloaded</option></select></label>
+      <label>Film simulation<select id="ffilm"><option value="">All</option></select></label>
+      <label>Lens<select id="flens"><option value="">All</option></select></label>
+      <span class="count" id="libmeta"></span>
+    </div>
+    <div class="gallery" id="gallery"></div>
+    <div class="selbar" id="selbar">
+      <span id="selcount"></span>
+      <button class="btn" id="selall" type="button">Select all on camera</button>
+      <button class="btn" id="selclear" type="button">Clear</button>
+      <button class="btn primary" id="seldl" type="button">Download selected</button>
+    </div>
+  </section>
+
+  <!-- Stats: plotly charts from /api/stats -->
+  <section class="page" id="stats">
+    <div class="toolbar" id="statfilters"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="card mb">
+      <h2>Your most-used recipes</h2>
+      <div id="recipes"></div>
+    </div>
+    <div class="card mb">
+      <h2>What your settings say</h2>
+      <ul class="insights" id="insights"></ul>
+    </div>
+    <div class="charts" id="charts"></div>
+  </section>
+</main>
+
+<div id="viewer" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <div class="stage">
+    <span class="loading" id="vload">Loading full image…</span>
+    <img id="vimg" alt="">
+    <button class="nav prev" id="vprev" aria-label="Previous">‹</button>
+    <button class="nav next" id="vnext" aria-label="Next">›</button>
+  </div>
+  <div class="side">
+    <button class="btn close" id="vclose" type="button">Close</button>
+    <h2 id="vname"></h2>
+    <dl class="kv" id="vkv"></dl>
+  </div>
+</div>
+
+<script type="module" src="/static/main.js"></script>
+</body>
+</html>
