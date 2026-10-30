@@ -31,7 +31,7 @@ REPORT_DIR = DATA_DIR / "report"          # exported stats (HTML / PNG)
 # Camera access point (Fuji cameras always use these)
 CAMERA_IP = "192.168.0.1"
 CMD_PORT, EVENT_PORT, VIDEO_PORT = 55740, 55741, 55742
-# The camera's DHCP never answers, so the laptop takes a fixed address on its network
+# The camera network; the laptop takes a random static host in it (see bluetooth/join/net.py)
 LAPTOP_IP_ON_CAMERA_NET = "192.168.0.100/24"
 
 # The name the camera shows for this device; the web app can change it (see settings.py)
