@@ -2,9 +2,9 @@
 import asyncio
 
 from bleak import BleakClient
+from bleak.exc import BleakCharacteristicNotFoundError
 
-from fujisync import ui
-from fujisync.config import CLIENT_NAME
+from fujisync import settings, ui
 from fujisync.bluetooth import store, uuids
 from fujisync.bluetooth.scan import find_camera
 
@@ -15,9 +15,17 @@ async def read_text(client, uuid):
     return bytes(await client.read_gatt_char(uuid)).split(b"\0")[0].decode("utf-8", "replace")
 
 
+async def read_text_optional(client, uuid, default=""):
+    """read_text, or default when the OS hides the characteristic (macOS hides Generic Access, 2a00)."""
+    try:
+        return await read_text(client, uuid)
+    except BleakCharacteristicNotFoundError:
+        return default
+
+
 async def authenticate(client, token_hex):
     await client.write_gatt_char(uuids.PAIR_TOKEN, bytes.fromhex(token_hex), response=True)
-    await client.write_gatt_char(uuids.CLIENT_NAME, CLIENT_NAME.encode(), response=True)
+    await client.write_gatt_char(uuids.CLIENT_NAME, settings.client_name().encode(), response=True)
 
 
 async def pair():
@@ -35,8 +43,8 @@ async def pair():
         store.save(store.Pairing(dev.address, token))
         ui.say("Token accepted. Finishing registration...")
         pairing = store.Pairing(dev.address, token,
-                                await read_text(client, uuids.DEVICE_NAME),
-                                await read_text(client, uuids.FIRMWARE_VERSION))
+                                await read_text_optional(client, uuids.DEVICE_NAME, dev.name or ""),
+                                await read_text_optional(client, uuids.FIRMWARE_VERSION))
         await _subscribe_all(client)
         store.save(pairing)
         ui.say(f"Paired with {pairing.name} (firmware {pairing.firmware}).")

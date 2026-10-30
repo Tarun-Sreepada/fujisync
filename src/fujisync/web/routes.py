@@ -4,7 +4,7 @@ from pathlib import Path
 
 import plotly.offline
 
-from fujisync import actions
+from fujisync import actions, settings
 from fujisync.config import CAMERA_THUMBS, LIBRARY_THUMBS, PHOTO_DIR
 from fujisync.bluetooth import pairing, store
 from fujisync.camera import PTPError
@@ -49,7 +49,7 @@ def status(req):
     p = store.load()
     return json_response({
         "paired": p and {"name": p.name, "firmware": p.firmware, "address": p.address},
-        "dest": str(PHOTO_DIR), "job": JOB.snapshot(), "live": LIVE.on, "shots": LIVE.shots,
+        "dest": str(PHOTO_DIR), "client_name": settings.client_name(), "job": JOB.snapshot(), "live": LIVE.on, "shots": LIVE.shots,
         "stale": code_changed(),
     })
 
@@ -67,6 +67,13 @@ def photo_file(req):
     if path not in views.library_paths():  # only files in the library index
         return error("not in library", 403)
     return FileResponse(Path(path))
+
+
+def set_client_name(req):
+    try:
+        return json_response({"client_name": settings.set_client_name(req.json.get("name"))})
+    except ValueError as e:
+        return error(str(e))
 
 
 # ---- jobs ----
@@ -171,6 +178,7 @@ GET_PREFIX = {  # prefix -> handler(req, filename)
 }
 POST = {
     "/api/pair": start_pair,
+    "/api/settings/client-name": set_client_name,
     "/api/sync": start_sync,
     "/api/download": start_download,
     "/api/index": start_index,

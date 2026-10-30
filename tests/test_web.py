@@ -73,3 +73,19 @@ def test_job_reports_system_exit_as_error():
 
 def test_routes_table_handlers_exist():
     assert all(callable(h) for h in [*routes.GET.values(), *routes.POST.values(), *routes.GET_PREFIX.values()])
+
+
+def post(url, body):
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_client_name_setting(server):
+    assert json.loads(get(server + "/api/status")[1])["client_name"] == "fujisync"
+    assert post(server + "/api/settings/client-name", {"name": "  Tarun's Mac "}) == (200, {"client_name": "Tarun's Mac"})
+    assert json.loads(get(server + "/api/status")[1])["client_name"] == "Tarun's Mac"
+    assert post(server + "/api/settings/client-name", {"name": "x" * 27})[0] == 400

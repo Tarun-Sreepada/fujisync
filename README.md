@@ -1,6 +1,6 @@
 # fujisync
 
-A Linux companion app for the **Fujifilm X-T30 II**: pair over Bluetooth, browse and
+A Linux, macOS and Windows companion app for the **Fujifilm X-T30 II**: pair over Bluetooth, browse and
 download photos over Wi-Fi, shoot remotely with live view, and see your shooting
 habits as interactive stats. Runs locally in your browser.
 
@@ -32,7 +32,17 @@ Wireless transfer only gives JPEGs. That's the camera's limit, and RAF files nee
 
 ## Quick start
 
-Requires Linux with BlueZ and NetworkManager (`nmcli`), Python 3.14 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.14 and [uv](https://docs.astral.sh/uv/). The OS is detected at runtime
+and the camera's Wi-Fi is joined with the OS's own tools:
+
+| OS | Bluetooth | Wi-Fi join | Notes |
+|---|---|---|---|
+| Linux | BlueZ | NetworkManager (`nmcli`) | Keeps your normal network as the default route. |
+| macOS | CoreBluetooth | `networksetup` | Allow Bluetooth for your terminal in System Settings > Privacy & Security. The Mac leaves its normal Wi-Fi while joined; the Wi-Fi service goes back to DHCP on exit. |
+| Windows | WinRT | `netsh` | Run from an Administrator shell (needed for the static IP). The adapter goes back to DHCP on exit. |
+
+Pairings are per-OS: macOS identifies the camera by a CoreBluetooth UUID, not its MAC
+address, so run `fujisync pair` again on each machine.
 
 ```sh
 uv sync

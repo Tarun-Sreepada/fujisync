@@ -3,6 +3,7 @@
 Read-only by design: the only property writes are the per-session handshake values
 Fuji's phone app also sets (DF00/DF01/DF24/DF25/D227). No upload or delete ops exist here.
 """
+import errno
 import socket
 import struct
 import threading
@@ -106,7 +107,7 @@ class FujiCamera:
 
     def _open_command_socket(self):
         ui.say(f"Connecting to {self.ip}:{CMD_PORT} ...")
-        self.sock = socket.create_connection((self.ip, CMD_PORT), timeout=10)
+        self.sock = _connect_retrying(self.ip, CMD_PORT)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     def _init_handshake(self):
@@ -239,3 +240,17 @@ class FujiCamera:
             fn(*args, **kwargs)
         except Exception:
             pass
+
+
+# The link can still be settling right after joining (macOS especially): no address yet, or no route.
+_NOT_READY = (errno.EADDRNOTAVAIL, errno.ENETUNREACH, errno.EHOSTUNREACH)
+
+
+def _connect_retrying(ip, port, attempts=10, delay=1):
+    for i in range(attempts):
+        try:
+            return socket.create_connection((ip, port), timeout=10)
+        except OSError as e:
+            if e.errno not in _NOT_READY or i == attempts - 1:
+                raise
+            time.sleep(delay)

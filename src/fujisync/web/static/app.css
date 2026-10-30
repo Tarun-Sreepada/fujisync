@@ -147,3 +147,6 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   #viewer.on { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #viewer .side { max-height: 40vh; border-left: 0; border-top: 1px solid #2c2c2a; }
 }
+.namerow { display: flex; gap: 8px; margin-top: 6px; }
+.namerow input { flex: 1; min-width: 0; padding: 6px 8px; font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; }
+.hint { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }

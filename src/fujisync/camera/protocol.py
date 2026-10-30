@@ -2,7 +2,6 @@
 import struct
 from dataclasses import dataclass
 
-from fujisync.config import CLIENT_NAME
 from fujisync.camera.codes import FUJI_PROTOCOL_VERSION
 
 
@@ -34,8 +33,10 @@ def read_container(sock):
     return ctype, code, rest[8:]
 
 
-def init_request(name=CLIENT_NAME):
+def init_request(name=None):
     """Fuji's PTP/IP Init Command Request (fixed GUID, as libfuji sends)."""
+    from fujisync import settings
+    name = name or settings.client_name()
     name16 = name.encode("utf-16-le")[:52].ljust(54, b"\0")
     return struct.pack("<III4I", 0x52, 1, FUJI_PROTOCOL_VERSION,
                        0x5D48A5AD, 0x0B7FB287, 0xD0DED5D3, 0) + name16

@@ -1,17 +1,27 @@
 // Camera tab: pairing status, sync buttons, activity log.
-import {$, esc} from "./util.js";
+import {$, api, esc} from "./util.js";
 import {onStatus, startJob} from "./status.js";
 
 export function init() {
   $("pairbtn").onclick = () => startJob("/api/pair");
   $("syncbtn").onclick = () => startJob("/api/sync");
   $("indexbtn").onclick = () => startJob("/api/index");
+  $("nameform").onsubmit = saveName;
   onStatus(render);
+}
+
+async function saveName(e) {
+  e.preventDefault();
+  const r = await api("/api/settings/client-name", {name: $("clientname").value});
+  $("namehint").textContent = r.error ? r.error
+    : `Saved as "${r.client_name}". Pair again to update the Bluetooth name.`;
 }
 
 function render(s) {
   renderPairing(s.paired);
   $("dest").textContent = s.dest;
+  const name = $("clientname");
+  if (!name.dataset.loaded) { name.value = s.client_name; name.dataset.loaded = "1"; }
   $("stale").classList.toggle("on", !!s.stale);
   renderJob(s.job);
 }

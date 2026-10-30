@@ -2,7 +2,7 @@
 
 Each setting can be overridden with an environment variable (handy for servers/Docker):
 FUJISYNC_PHOTO_DIR, FUJISYNC_DATA_DIR, FUJISYNC_CACHE_DIR, FUJISYNC_CONFIG_DIR,
-FUJISYNC_HOST, FUJISYNC_PORT.
+FUJISYNC_HOST, FUJISYNC_PORT, FUJISYNC_CLIENT_NAME.
 """
 import os
 from pathlib import Path
@@ -21,6 +21,7 @@ CACHE_DIR = _path("FUJISYNC_CACHE_DIR", HOME / ".cache" / "fujisync")
 CONFIG_DIR = _path("FUJISYNC_CONFIG_DIR", HOME / ".config" / "fujisync")
 
 PAIRING_FILE = CONFIG_DIR / "camera.json"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"  # choices made in the web app
 LIBRARY_DB = DATA_DIR / "library.db"
 LIBRARY_THUMBS = DATA_DIR / "thumbs"      # thumbnails extracted from downloaded files
 CAMERA_INDEX = CACHE_DIR / "camera.json"  # what's on the card, from the last sync
@@ -33,7 +34,9 @@ CMD_PORT, EVENT_PORT, VIDEO_PORT = 55740, 55741, 55742
 # The camera's DHCP never answers, so the laptop takes a fixed address on its network
 LAPTOP_IP_ON_CAMERA_NET = "192.168.0.100/24"
 
-CLIENT_NAME = "fujisync"
+# The name the camera shows for this device; the web app can change it (see settings.py)
+CLIENT_NAME = os.environ.get("FUJISYNC_CLIENT_NAME", "fujisync")
+CLIENT_NAME_MAX = 26  # the PTP/IP init request holds 26 UTF-16 characters
 
 # Web app. Default is localhost only: the app has no login, so binding 0.0.0.0
 # lets anyone on the network control the camera and read your photos.

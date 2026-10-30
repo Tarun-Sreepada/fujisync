@@ -18,6 +18,7 @@ def isolated(tmp_path, monkeypatch):
         "PHOTO_DIR": tmp_path / "photos", "CAMERA_INDEX": tmp_path / "cache" / "camera.json",
         "CAMERA_THUMBS": tmp_path / "cache" / "thumbs", "LIBRARY_DB": tmp_path / "data" / "library.db",
         "LIBRARY_THUMBS": tmp_path / "data" / "thumbs",
+        "SETTINGS_FILE": tmp_path / "config" / "settings.json",
     }
     for mod in (config, catalog, transfer, db, indexer):
         for name, value in paths.items():
