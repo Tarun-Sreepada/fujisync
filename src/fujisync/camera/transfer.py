@@ -14,12 +14,12 @@ def sync_thumbnails(cam):
     CAMERA_THUMBS.mkdir(parents=True, exist_ok=True)
     known = catalog.load().by_key()
     photos, fetched, total = [], 0, cam.num_objects
-    for info in cam.objects():
+    for n, info in enumerate(cam.objects(), 1):
         cached = known.get(info.key)
         if cached and cached.thumb_path.exists():
             photos.append(cached)
             continue
-        ui.progress(f"[{info.handle}/{total}] thumbnail {info.name}")
+        ui.progress(f"[{n}/{total}] thumbnail {info.name}")
         photos.append(_save_thumbnail(cam, info))
         fetched += 1
     catalog.save(cam.cam_name, photos)
