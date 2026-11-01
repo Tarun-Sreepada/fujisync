@@ -30,23 +30,7 @@ Then download fujisync, open a terminal in its folder, and run:
 uv sync
 ```
 
-## 2. Pair your camera (once)
-
-1. On the camera: **MENU > Network/USB Setting > Bluetooth Settings > Pairing Registration**.
-2. On your computer:
-
-   ```sh
-   uv run fujisync pair
-   ```
-
-Using more than one computer? Pair each one separately.
-
-**Mac:** if it can't find the camera, allow Bluetooth for your terminal app in
-**System Settings > Privacy & Security > Bluetooth**.
-**Windows:** turn on **Location services** and allow desktop apps to use them. Windows
-needs this for Wi-Fi.
-
-## 3. Open the app
+## 2. Open the app
 
 ```sh
 uv run fujisync app
@@ -55,11 +39,27 @@ uv run fujisync app
 Your browser opens the app. Leave the terminal window open while you use it; close it (or
 press **Ctrl+C**) to quit.
 
+## 3. Pair your camera (once)
+
+1. On the camera: **MENU > Network/USB Setting > Bluetooth Settings > Pairing Registration**.
+2. In the app's **Camera** tab, click **Pair** and leave the camera on that screen until it
+   finishes.
+
+(Or, from the terminal: `uv run fujisync pair`.) Using more than one computer? Pair each one
+separately.
+
+**Mac:** if it can't find the camera, allow Bluetooth for your terminal app in
+**System Settings > Privacy & Security > Bluetooth**.
+**Windows:** turn on **Location services** and allow desktop apps to use them. Windows
+needs this for Wi-Fi.
+
+## Using the app
+
 The app has four tabs:
 
 | Tab | What it does |
 |---|---|
-| **Camera** | Connect to the camera and pull in thumbnails of everything on the card. |
+| **Camera** | Pair the camera, connect, and pull in thumbnails of everything on the card. |
 | **Live** | Watch the camera's view live, take pictures, and adjust shutter speed, aperture and exposure compensation. |
 | **Library** | Pick the photos you want and download them at full size. |
 | **Stats** | Charts of how you shoot. |
