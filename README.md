@@ -1,128 +1,194 @@
 # fujisync
 
-A Linux, macOS and Windows companion app for the **Fujifilm X-T30 II**: pair over Bluetooth, browse and
-download photos over Wi-Fi, shoot remotely with live view, and see your shooting
-habits as interactive stats. Runs locally in your browser.
+A free companion app for the **Fujifilm X-T30 II**. It runs on your computer and opens in
+your web browser.
 
-Tested on an X-T30 II with firmware 2.04. The protocol work builds on
-[libfuji](https://github.com/petabyt/libfuji) and its notes.
+With it you can:
 
-## Features
+- **Copy photos to your computer**, wirelessly or with a USB cable (the cable also gets RAW files).
+- **See what the camera sees** live in your browser, and take pictures from there.
+- **Use the camera as a webcam** in FaceTime, Zoom, Meet and other video apps (Mac).
+- **See your shooting habits**: favourite film simulations, lenses, settings and times of day.
 
-- **Bluetooth pairing and Wi-Fi wake-up.** The app pairs once, then wakes the camera's
-  Wi-Fi and joins it on demand. Your normal network keeps the default route.
-- **Thumbnail-first library.** Sync fetches only thumbnails. Pick photos to download
-  as full-resolution JPEGs. A local SQLite index tracks what's already on disk.
-- **Live view and remote shooting.** The camera's live feed shows in the browser. The
-  shutter uses the camera's autofocus, and a configurable review overlay shows each shot.
-  Exposure compensation can be stepped from the app. In P/A/S modes aperture and shutter
-  can be stepped too. Auto mode locks them.
-- **Shooting stats.** Built with pandas, numpy and scipy, charted with plotly:
-  - your most-used film-simulation "recipes" (grain, Color Chrome, DR, white balance)
-  - lens, focal length, aperture, shutter, ISO and time-of-day distributions
-  - a smoothed focal-length density
-  - rank correlations showing how you trade ISO, shutter and aperture
+It works on Mac, Windows and Linux. It never deletes your photos or changes your camera's
+settings.
 
-  Export them as a seaborn PNG or a self-contained HTML page.
-- **Read-only by design.** The app never deletes, uploads or changes camera settings.
-  The only writes are the per-session handshake values Fuji's own app sends, plus the
-  shutter and exposure steps you trigger. Over USB, each live-view frame is released after
-  it's read (a DeleteObject on the camera's live-view buffer, never on a photo), as Fujifilm's
-  own X Webcam does.
+Tested with an X-T30 II on firmware 2.04.
 
-Wireless transfer only gives JPEGs. That's the camera's limit, and RAF files need USB.
+---
 
-## Quick start
+## 1. Install
 
-Requires Python 3.14 and [uv](https://docs.astral.sh/uv/). The OS is detected at runtime
-and the camera's Wi-Fi is joined with the OS's own tools:
+You need two free tools, installed once:
 
-| OS | Bluetooth | Wi-Fi join | Notes |
-|---|---|---|---|
-| Linux | BlueZ | NetworkManager (`nmcli`) | Keeps your normal network as the default route. |
-| macOS | CoreBluetooth | `networksetup` | Allow Bluetooth for your terminal in System Settings > Privacy & Security. The Mac leaves its normal Wi-Fi while joined; the Wi-Fi service goes back to DHCP on exit. |
-| Windows | WinRT | `netsh` + PowerShell | Turn on Location services and allow desktop apps to use them (Windows needs this for Wi-Fi commands). If the camera gives no address, run from an Administrator shell so a static IP can be set; the adapter goes back to DHCP on exit. |
+1. **Python 3.14**: get it from [python.org](https://www.python.org/downloads/).
+2. **uv**: follow the one-line install at [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-Pairings are per-OS: macOS identifies the camera by a CoreBluetooth UUID, not its MAC
-address, so run `fujisync pair` again on each machine.
+Then download fujisync, open a terminal in its folder, and run:
 
 ```sh
 uv sync
-uv run fujisync pair    # camera: MENU > Network/USB Setting > Bluetooth Settings > Pairing Registration
-uv run fujisync app     # opens http://127.0.0.1:8765
 ```
 
-Other commands:
+## 2. Pair your camera (once)
+
+1. On the camera: **MENU > Network/USB Setting > Bluetooth Settings > Pairing Registration**.
+2. On your computer:
+
+   ```sh
+   uv run fujisync pair
+   ```
+
+Using more than one computer? Pair each one separately.
+
+**Mac:** if it can't find the camera, allow Bluetooth for your terminal app in
+**System Settings > Privacy & Security > Bluetooth**.
+**Windows:** turn on **Location services** and allow desktop apps to use them. Windows
+needs this for Wi-Fi.
+
+## 3. Open the app
 
 ```sh
-uv run fujisync sync                  # cache thumbnails of everything on the card
-uv run fujisync download [KEYS...]    # download selected (or all new) photos
-uv run fujisync stats --png --html    # print stats and export them
-uv run fujisync webcam [--usb] [--mirror]  # live view as a virtual webcam (macOS: install OBS, start its virtual camera once)
-uv run fujisync app --usb             # web app with live view over the cable instead of Wi-Fi
+uv run fujisync app
 ```
 
-### USB live view (macOS)
+Your browser opens the app. Leave the terminal window open while you use it; close it (or
+press **Ctrl+C**) to quit.
 
-Set the camera's Connection Mode to **X WEBCAM**, plug in the cable, then use `--usb` with
-`webcam` or `app`. Live view runs at about 30 fps at up to 1024×768 (`--size 1024|640|320`,
-`--quality fine|basic`; the web app has the same choices plus a battery readout). In this mode
-the camera doesn't offer shutter, aperture, exposure compensation, ISO, film simulation or white
-balance over USB, so those controls stay Wi-Fi only.
+The app has four tabs:
 
-```sh
-uv run fujisync --help
-```
-
-## Configuration
-
-Every setting can be overridden with an environment variable. The equivalent CLI flags
-win when both are given.
-
-| Variable | Default |
+| Tab | What it does |
 |---|---|
-| `FUJISYNC_HOST` / `--host` | `127.0.0.1` |
-| `FUJISYNC_PORT` / `--port` | `8765` |
-| `FUJISYNC_PHOTO_DIR` | `~/Pictures/X-T30II` |
-| `FUJISYNC_DATA_DIR` | `~/.local/share/fujisync` (library, thumbnails, exports) |
-| `FUJISYNC_CACHE_DIR` | `~/.cache/fujisync` (camera thumbnail cache) |
-| `FUJISYNC_CONFIG_DIR` | `~/.config/fujisync` (saved pairing) |
+| **Camera** | Connect to the camera and pull in thumbnails of everything on the card. |
+| **Live** | Watch the camera's view live, take pictures, and adjust shutter speed, aperture and exposure compensation. |
+| **Library** | Pick the photos you want and download them at full size. |
+| **Stats** | Charts of how you shoot. |
 
-The app has no login. If you bind it to anything other than localhost, anyone who can
-reach the port can control the camera and read your photos. Put it behind a VPN or an
-authenticating reverse proxy.
+Before connecting, turn the camera on and leave it on its normal shooting screen. The app
+wakes the camera over Bluetooth and joins its Wi-Fi by itself (about 20 seconds). While
+connected, your computer may leave your normal Wi-Fi network. It goes back when you're done.
 
-## Layout
+**Exposure buttons not doing anything?** Move the camera's mode lever off **AUTO**, and set the
+shutter and aperture dials to **A** for the settings you want to control from the app.
+
+---
+
+## Using a USB cable (Mac)
+
+A cable is faster than Wi-Fi, needs no Bluetooth, and is the only way to copy **RAW (.RAF)**
+files. What you can do depends on the camera's **Connection Mode** (the USB setting in the
+camera's **Network/USB Setting** menu):
+
+| To... | Set Connection Mode to | Then run |
+|---|---|---|
+| Copy photos (JPEG and RAW) | plain **USB** (card reader) mode | `uv run fujisync app --usb` and use the Camera and Library tabs |
+| Use the camera as a webcam | **X WEBCAM** | `uv run fujisync webcam --usb` |
+| Watch live view in the browser | **X WEBCAM** | `uv run fujisync app --usb` and use the Live tab |
+
+Always **turn the camera off and on again after changing Connection Mode**, with the
+cable plugged in.
+
+### Webcam setup (once)
+
+fujisync sends the picture to a "virtual camera" that video apps can pick. It uses the free
+[OBS Studio](https://obsproject.com/) for that:
+
+1. Install OBS, open it, click **Start Virtual Camera**, then quit OBS.
+2. Approve it in **System Settings > General > Login Items & Extensions > Camera Extensions**.
+3. Run `uv run fujisync webcam --usb`, then pick **OBS Virtual Camera** in your video app.
+
+The webcam runs at about 30 frames per second at up to 1024×768. Optional extras:
+`--mirror` flips the picture, and `--size 640` or `--size 320` with `--quality basic`
+use less bandwidth.
+
+**Over USB, live view has no shutter or exposure buttons.** In X WEBCAM mode the camera
+doesn't let a computer change those settings. Use the dials on the camera, or use Wi-Fi
+instead. The Live tab shows the picture size, quality and battery level instead.
+
+---
+
+## Troubleshooting
+
+| Problem | Try this |
+|---|---|
+| The camera only shows a **charging** symbol when plugged in | Unplug it, turn the camera on, *then* plug it in. In the camera menu, turn **USB Power Supply / Charging** off. On a Mac, check **System Settings > Privacy & Security > Allow accessories to connect**. |
+| The webcam doesn't show up in video apps | Approve **OBS Virtual Camera** under Camera Extensions (see Webcam setup). Restart the Mac if it still doesn't appear. |
+| "Camera is busy" or nothing works over USB | Quit other camera apps (Image Capture, Photos, Fujifilm X Webcam), then turn the camera off and on. |
+| "The camera is in X WEBCAM mode" when copying photos | Switch Connection Mode to plain USB mode and restart the camera. |
+| Can't connect over Wi-Fi | Make sure the camera is on and paired, and on its normal shooting screen, not in a menu. |
+
+---
+
+## Command line (optional)
+
+Everything in the app can also be done from the terminal:
+
+```sh
+uv run fujisync sync [--usb]          # fetch thumbnails of everything on the card
+uv run fujisync download [--usb]      # download every photo you don't have yet
+uv run fujisync list [--usb]          # list what's on the card
+uv run fujisync stats --png --html    # print your stats and save them as an image and a web page
+uv run fujisync --help                # all commands and options
+```
+
+Photos are saved to `~/Pictures/X-T30II`.
+
+## Settings
+
+You can change these with environment variables. The matching command-line options, where
+there is one, take priority.
+
+| Setting | Default |
+|---|---|
+| `FUJISYNC_PHOTO_DIR`: where photos are saved | `~/Pictures/X-T30II` |
+| `FUJISYNC_PORT` / `--port`: the app's port | `8765` |
+| `FUJISYNC_HOST` / `--host`: who can reach the app | `127.0.0.1` (only this computer) |
+| `FUJISYNC_DATA_DIR`: library, thumbnails and exports | `~/.local/share/fujisync` |
+| `FUJISYNC_CACHE_DIR`: camera thumbnail cache | `~/.cache/fujisync` |
+| `FUJISYNC_CONFIG_DIR`: saved pairing | `~/.config/fujisync` |
+
+The app has no password. Keep `--host` at its default unless you know what you're doing:
+anyone who can reach it could control your camera and see your photos.
+
+---
+
+## For developers
+
+```sh
+uv run pytest   # runs against a fake camera, no hardware needed
+```
 
 | Path | Contents |
 |---|---|
-| `src/fujisync/config.py` | Paths, ports, defaults |
-| `src/fujisync/cli.py` | `fujisync` subcommands |
-| `src/fujisync/actions.py` | Wake → join → connect workflows shared by the CLI and the web app |
-| `src/fujisync/camera/` | PTP/IP: `codes`, `protocol` (wire format), `session`, `liveview`, `exposure`, `catalog` (thumbnail cache), `transfer` |
-| `src/fujisync/bluetooth/` | `uuids`, `scan`, `pairing`, `wifi` (wake + join), `store` (saved pairing) |
-| `src/fujisync/metadata/` | EXIF and Fuji MakerNote reader: `tiff`, `tags`, `exif` |
-| `src/fujisync/library/` | `db` (SQLite), `indexer`, `frame` (pandas DataFrame) |
-| `src/fujisync/stats/` | `summary`, `analysis` (scipy), `charts` (plotly), `export` (seaborn / HTML) |
-| `src/fujisync/web/` | `server`, `routes` (URL table), `views`, `jobs`, `live`, `static/` (one JS module per tab) |
-| `tests/` | `mock_camera.py` (a fake camera on localhost) and a test file per layer |
+| `src/fujisync/cli.py` | The `fujisync` commands |
+| `src/fujisync/actions.py` | Connect workflows shared by the CLI and the web app (Wi-Fi or USB) |
+| `src/fujisync/camera/` | PTP/IP over Wi-Fi (`session`, `protocol`, `liveview`, `exposure`, `transfer`), PTP over USB (`usb`) |
+| `src/fujisync/bluetooth/` | Pairing, Wi-Fi wake-up, and joining the camera's network on each OS (`join/`) |
+| `src/fujisync/metadata/` | EXIF and Fuji MakerNote reader |
+| `src/fujisync/library/` | SQLite index of downloaded photos, as a pandas DataFrame |
+| `src/fujisync/stats/` | Analysis (scipy) and charts (plotly, seaborn) |
+| `src/fujisync/web/` | HTTP server, routes, live view sessions (`live`, `usblive`), `static/` front end |
+| `src/fujisync/webcam.py` | Virtual webcam (pyvirtualcam) |
 
-## Tests
+The protocol work builds on [libfuji](https://github.com/petabyt/libfuji).
 
-```sh
-uv run pytest
-```
+### Protocol notes (X-T30 II, firmware 2.04)
 
-The suite runs against a fake camera that speaks the same protocol, so no hardware is needed.
-
-## Protocol notes (X-T30 II, firmware 2.04)
-
-- **Pairing.** The camera saves a new pairing only once the client subscribes to the
-  `GEOTAG_UPDATE` characteristic after writing the token. Once paired, it refuses the
-  token on reconnect but lets the paired client in.
-- **Wi-Fi join.** The camera's access point never answers DHCP, so the app joins with a
-  static `192.168.0.100/24`.
-- **Remote-mode quirk.** In remote mode, setting `DF22` (GetObjectVersion) never gets
-  a reply.
-- **Step commands.** `StepShutterSpeed`, `StepFNumber` and `StepExposureBias` take a
-  direction flag: `1` is up and `0` is down, one 1/3-stop click each.
+- **Pairing.** The camera saves a pairing only after the client subscribes to
+  `GEOTAG_UPDATE` once it has written the token.
+- **Wi-Fi join.** The camera's access point often doesn't answer DHCP. macOS and Windows try
+  DHCP first, then fall back to a random static address; Linux always uses one, checked for
+  conflicts.
+- **Remote mode.** Setting `DF22` (GetObjectVersion) never gets a reply.
+- **Step commands.** `StepShutterSpeed`, `StepFNumber` and `StepExposureBias` take a direction
+  flag (`1` up, `0` down), one 1/3-stop click each.
+- **USB live view (X WEBCAM mode).** Set PriorityMode `D207` = 2, then InitiateOpenCapture.
+  After that, GetObject on `0x80000001` returns each frame; DeleteObject on that same handle
+  releases it so the camera makes the next one (that handle is the live-view buffer, never a
+  photo). Frame size is `D174` (1 = 1024, 2 = 640, 3 = 320) and quality is `D173`
+  (1 = fine, 3 = basic). Battery is `D36B`. In this mode the camera refuses all exposure,
+  film simulation and white balance properties.
+- **USB photos (plain USB mode).** GetObjectHandles lists the card; folders are skipped.
+  The file mode reports real sizes, so the Wi-Fi `D227` switch isn't needed.
+- **macOS USB.** ImageCaptureCore delivers replies only on the main thread, so the web app
+  runs its server in the background and queues camera calls to the main thread.
