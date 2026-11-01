@@ -8,10 +8,14 @@ MAX_PARTIAL = 0x100000  # largest GetPartialObject chunk
 TYPE_CMD, TYPE_DATA, TYPE_RESP = 1, 2, 3
 
 # Operations
+OC_GET_DEVICE_INFO = 0x1001
 OC_OPEN_SESSION = 0x1002
 OC_CLOSE_SESSION = 0x1003
+OC_GET_OBJECT_HANDLES = 0x1007
 OC_GET_OBJECT_INFO = 0x1008
+OC_GET_OBJECT = 0x1009
 OC_GET_THUMB = 0x100A
+OC_DELETE_OBJECT = 0x100B  # only ever sent for the USB live-view buffer, never a photo
 OC_INITIATE_CAPTURE = 0x100E
 OC_GET_PROP = 0x1015
 OC_SET_PROP = 0x1016
@@ -22,8 +26,12 @@ OC_FUJI_STEP_SHUTTER = 0x902C   # one param: direction, 1 = up, 0 = down (verifi
 OC_FUJI_STEP_APERTURE = 0x902D
 OC_FUJI_STEP_EXPOSURE_BIAS = 0x902E
 
+FORMAT_FOLDER = 0x3001  # PTP association (a DCIM folder), skipped when listing photos
+
 # Response codes
 RC_OK = 0x2001
+RC_DEVICE_BUSY = 0x2019
+RC_INVALID_OBJECT_HANDLE = 0x2009
 RC_SESSION_ALREADY_OPEN = 0x201E
 
 # Standard PTP exposure properties (as the X-T4 log reports them)
@@ -33,6 +41,10 @@ DPC_EXPOSURE_BIAS = 0x5010     # s16, 1/1000 EV
 DPC_FUJI_ISO = 0xD02A          # top bit = Auto, low bits = ISO
 
 # Fuji device properties
+DPC_LIVEVIEW_QUALITY = 0xD173  # USB live view; names from Fujifilm's SDK
+DPC_LIVEVIEW_SIZE = 0xD174
+DPC_BATTERY_INFO = 0xD36B
+DPC_PRIORITY_MODE = 0xD207     # u16; 1 = camera controls, 2 = PC (USB) controls
 DPC_EVENTS_LIST = 0xD212
 DPC_OBJECT_COUNT = 0xD222
 DPC_ENABLE_CORRECT_FILE_SIZE = 0xD227
@@ -52,3 +64,6 @@ STATE_REMOTE_ACCESS = 6
 MODE_VIEW_ALL_IMGS = 2
 MODE_REMOTE = 5
 MODE_REMOTE_IMG_VIEW = 11
+
+# PriorityMode (D207)
+PRIORITY_CAMERA, PRIORITY_PC = 1, 2

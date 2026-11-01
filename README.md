@@ -26,7 +26,9 @@ Tested on an X-T30 II with firmware 2.04. The protocol work builds on
   Export them as a seaborn PNG or a self-contained HTML page.
 - **Read-only by design.** The app never deletes, uploads or changes camera settings.
   The only writes are the per-session handshake values Fuji's own app sends, plus the
-  shutter and exposure steps you trigger.
+  shutter and exposure steps you trigger. Over USB, each live-view frame is released after
+  it's read (a DeleteObject on the camera's live-view buffer, never on a photo), as Fujifilm's
+  own X Webcam does.
 
 Wireless transfer only gives JPEGs. That's the camera's limit, and RAF files need USB.
 
@@ -56,6 +58,19 @@ Other commands:
 uv run fujisync sync                  # cache thumbnails of everything on the card
 uv run fujisync download [KEYS...]    # download selected (or all new) photos
 uv run fujisync stats --png --html    # print stats and export them
+uv run fujisync webcam [--usb] [--mirror]  # live view as a virtual webcam (macOS: install OBS, start its virtual camera once)
+uv run fujisync app --usb             # web app with live view over the cable instead of Wi-Fi
+```
+
+### USB live view (macOS)
+
+Set the camera's Connection Mode to **X WEBCAM**, plug in the cable, then use `--usb` with
+`webcam` or `app`. Live view runs at about 30 fps at up to 1024×768 (`--size 1024|640|320`,
+`--quality fine|basic`; the web app has the same choices plus a battery readout). In this mode
+the camera doesn't offer shutter, aperture, exposure compensation, ISO, film simulation or white
+balance over USB, so those controls stay Wi-Fi only.
+
+```sh
 uv run fujisync --help
 ```
 

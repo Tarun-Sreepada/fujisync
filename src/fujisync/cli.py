@@ -51,9 +51,14 @@ def cmd_stats(args):
         ui.say(f"Wrote {export.png(df) if args.png else ''} {export.html(df) if args.html else ''}".strip())
 
 
+def cmd_webcam(args):
+    from fujisync import webcam
+    webcam.run(mirror=args.mirror, usb=args.usb, size=args.size, quality=args.quality)
+
+
 def cmd_app(args):
     from fujisync.web.server import serve
-    serve(host=args.host, port=args.port, open_browser=not args.no_open)
+    serve(host=args.host, port=args.port, open_browser=not args.no_open, usb=args.usb)
 
 
 def build_parser():
@@ -62,11 +67,17 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("pair", help="pair over Bluetooth (camera in Pairing Registration)").set_defaults(fn=cmd_pair)
     sub.add_parser("wifi", help="wake the camera's Wi-Fi and join it").set_defaults(fn=cmd_wifi)
-    sub.add_parser("sync", help="cache thumbnails of everything on the card").set_defaults(fn=cmd_sync)
-    sub.add_parser("list", help="list photos on the card").set_defaults(fn=cmd_list)
+    usb_help = "macOS: over the USB cable (camera in its plain USB mode), no Bluetooth or Wi-Fi; includes RAF"
+    y = sub.add_parser("sync", help="cache thumbnails of everything on the card")
+    y.add_argument("--usb", action="store_true", help=usb_help)
+    y.set_defaults(fn=cmd_sync)
+    l = sub.add_parser("list", help="list photos on the card")
+    l.add_argument("--usb", action="store_true", help=usb_help)
+    l.set_defaults(fn=cmd_list)
     d = sub.add_parser("download", help="download full files (all new ones if no keys given)")
     d.add_argument("keys", nargs="*", help="photo keys from the cache (NAME|CAPTURED)")
     d.add_argument("--dir", default=str(PHOTO_DIR))
+    d.add_argument("--usb", action="store_true", help=usb_help)
     d.set_defaults(fn=cmd_download)
     i = sub.add_parser("index", help="scan photo folders into the library")
     i.add_argument("dirs", nargs="*")
@@ -75,10 +86,18 @@ def build_parser():
     s.add_argument("--png", action="store_true", help="seaborn overview image")
     s.add_argument("--html", action="store_true", help="interactive plotly page")
     s.set_defaults(fn=cmd_stats)
+    w = sub.add_parser("webcam", help="use live view as a virtual webcam (needs OBS's virtual camera)")
+    w.add_argument("--mirror", action="store_true", help="flip the picture horizontally")
+    w.add_argument("--usb", action="store_true", help="macOS: use the USB cable (camera in USB data mode) instead of Wi-Fi")
+    w.add_argument("--size", choices=["1024", "640", "320"], default="1024", help="USB frame width (default %(default)s)")
+    w.add_argument("--quality", choices=["fine", "basic"], default="fine", help="USB JPEG quality (default %(default)s)")
+    w.set_defaults(fn=cmd_webcam)
     a = sub.add_parser("app", help="open the app in your browser")
     a.add_argument("--host", default=WEB_HOST, help="address to listen on (env FUJISYNC_HOST; default %(default)s)")
     a.add_argument("--port", type=int, default=WEB_PORT, help="port (env FUJISYNC_PORT; default %(default)s)")
     a.add_argument("--no-open", action="store_true")
+    a.add_argument("--usb", action="store_true", help="macOS: use the USB cable: live view in X WEBCAM mode, "
+                   "sync/download in the plain USB mode")
     a.set_defaults(fn=cmd_app)
     return p
 
@@ -86,6 +105,8 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     ui.VERBOSE = args.verbose
+    if getattr(args, "usb", False) and args.cmd in ("sync", "list", "download"):
+        actions.use_usb()
     try:
         args.fn(args)
     except KeyboardInterrupt:

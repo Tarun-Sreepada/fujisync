@@ -21,6 +21,13 @@ LIVE = LiveSession()
 _PLOTLY_JS = None
 
 
+def use_usb(main):
+    """Serve live view over USB (camera in X WEBCAM mode) instead of Wi-Fi."""
+    global LIVE
+    from fujisync.web.usblive import UsbLiveSession
+    LIVE = UsbLiveSession(main)
+
+
 # ---- pages & static ----
 def index(req):
     return FileResponse(STATIC / "index.html")
@@ -50,6 +57,7 @@ def status(req):
     return json_response({
         "paired": p and {"name": p.name, "firmware": p.firmware, "address": p.address},
         "dest": str(PHOTO_DIR), "client_name": settings.client_name(), "job": JOB.snapshot(), "live": LIVE.on, "shots": LIVE.shots,
+        "transport": LIVE.transport,
         "stale": code_changed(),
     })
 
@@ -147,7 +155,7 @@ def live_last_shot(req):
 def live_stream(req):
     if not LIVE.on:
         return error("live view is not running", 409)
-    stream = LIVE.cam.stream
+    stream = LIVE.stream
 
     def frames():
         last = 0
@@ -160,6 +168,24 @@ def live_stream(req):
     return StreamResponse(frames)
 
 
+def usb_settings(req):
+    if LIVE.transport != "usb":
+        return error("not in USB mode", 409)
+    LIVE.refresh_battery()
+    return json_response(LIVE.settings())
+
+
+def set_usb_settings(req):
+    if LIVE.transport != "usb":
+        return error("not in USB mode", 409)
+    try:
+        return json_response(LIVE.configure(req.json.get("size"), req.json.get("quality")))
+    except ValueError as e:
+        return error(str(e))
+    except Exception as e:
+        return error(str(e), 500)
+
+
 GET = {
     "/": index,
     "/api/status": status,
@@ -169,6 +195,7 @@ GET = {
     "/api/live.mjpg": live_stream,
     "/api/live/last-shot.jpg": live_last_shot,
     "/api/live/exposure": live_exposure,
+    "/api/live/usb": usb_settings,
     "/static/plotly.min.js": plotly_js,
 }
 GET_PREFIX = {  # prefix -> handler(req, filename)
@@ -186,4 +213,5 @@ POST = {
     "/api/live/shoot": live_shoot,
     "/api/live/stop": live_stop,
     "/api/live/step": live_step,
+    "/api/live/usb": set_usb_settings,
 }

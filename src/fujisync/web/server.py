@@ -1,5 +1,6 @@
 """HTTP plumbing: parse the request, dispatch through routes, send the response."""
 import json
+import threading
 import mimetypes
 import urllib.parse
 import webbrowser
@@ -7,6 +8,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from fujisync import actions
 from fujisync.config import WEB_HOST, WEB_PORT
 from fujisync.web import routes
 from fujisync.web.responses import FileResponse, Response, StreamResponse, error
@@ -96,8 +98,14 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def serve(host=WEB_HOST, port=WEB_PORT, open_browser=True):
+def serve(host=WEB_HOST, port=WEB_PORT, open_browser=True, usb=False):
     srv = ThreadingHTTPServer((host, port), Handler)
+    main = None
+    if usb:  # ImageCaptureCore needs the main thread, so the server moves to a background one
+        from fujisync.camera.usb import MainThread
+        main = MainThread()
+        routes.use_usb(main)
+        actions.use_usb(main)
     shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
     url = f"http://{shown}:{port}/"
     print(f"fujisync app running at {url}  (listening on {host or '*'}:{port}; Ctrl+C to quit)")
@@ -108,7 +116,11 @@ def serve(host=WEB_HOST, port=WEB_PORT, open_browser=True):
     if open_browser:
         webbrowser.open(url)
     try:
-        srv.serve_forever()
+        if main:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            main.run(lambda: False)
+        else:
+            srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

@@ -68,7 +68,7 @@
         <span class="reviewtag">Review</span>
         <div class="liveidle">
           <p><b>Live view is off.</b></p>
-          <p>Camera on, Bluetooth on, normal shooting screen. Start connects over Bluetooth and Wi-Fi (~20 s).</p>
+          <p id="liveidlehint">Camera on, Bluetooth on, normal shooting screen. Start connects over Bluetooth and Wi-Fi (~20 s).</p>
         </div>
       </div>
       <div class="livebar">
@@ -90,6 +90,13 @@
         <div class="ctl" data-setting="exposure"><span class="lbl">Exp. comp.</span>
           <button class="btn step" data-delta="-1" aria-label="Darker">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Brighter">+</button></div>
         <div class="ctl readonly"><span class="lbl">ISO</span><b class="val" id="isoval">–</b></div>
+      </div>
+      <div class="exposure" id="usbctl">
+        <div class="ctl"><span class="lbl">Size</span>
+          <select id="usbsize"><option value="1024">1024×768</option><option value="640">640×480</option><option value="320">320×240</option></select></div>
+        <div class="ctl"><span class="lbl">Quality</span>
+          <select id="usbquality"><option value="fine">Fine</option><option value="basic">Basic</option></select></div>
+        <div class="ctl readonly"><span class="lbl">Battery</span><b class="val" id="usbbattery">–</b></div>
       </div>
       <p class="livemsg" id="livemsg">Shooting saves photos to the camera's card. Press Space to shoot.</p>
     </div>

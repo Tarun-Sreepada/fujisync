@@ -7,6 +7,8 @@ from fujisync.camera import exposure
 
 
 class LiveSession:
+    transport = "wifi"
+
     def __init__(self):
         self.cam = None
         self.shots = 0
@@ -15,6 +17,10 @@ class LiveSession:
     @property
     def on(self):
         return bool(self.cam and self.cam.live)
+
+    @property
+    def stream(self):
+        return self.cam.stream if self.cam else None
 
     def start(self):
         if self.on:
