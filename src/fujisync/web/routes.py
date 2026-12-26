@@ -21,11 +21,12 @@ LIVE = LiveSession()
 _PLOTLY_JS = None
 
 
-def use_usb(main):
-    """Serve live view over USB (camera in X WEBCAM mode) instead of Wi-Fi."""
+def enable_usb(main):
+    """Let live view use the USB cable (camera in X WEBCAM mode) as well as Wi-Fi."""
     global LIVE
+    from fujisync.web.autolive import AutoLiveSession
     from fujisync.web.usblive import UsbLiveSession
-    LIVE = UsbLiveSession(main)
+    LIVE = AutoLiveSession(LiveSession(), UsbLiveSession(main), actions.use_usb)
 
 
 # ---- pages & static ----
@@ -35,6 +36,10 @@ def index(req):
 
 def static(req, name):
     return FileResponse(STATIC / name)
+
+
+def style(req, name):
+    return FileResponse(STATIC / "style" / name)
 
 
 def plotly_js(req):
@@ -141,6 +146,31 @@ def live_step(req):
         return error(str(e), 400)
 
 
+def live_controls(req):
+    try:
+        return json_response(LIVE.controls())
+    except Exception as e:
+        return error(str(e), 409)
+
+
+def live_choose(req):
+    try:
+        return json_response(LIVE.choose(req.json.get("setting"), req.json.get("value")))
+    except PTPError as e:
+        return error(f"The camera refused (0x{e.code:04X}). Check its dials, and that it isn't on AUTO.", 409)
+    except ValueError as e:
+        return error(str(e))
+    except Exception as e:
+        return error(str(e), 409)
+
+
+def live_preview(req):
+    try:
+        return Response(200, LIVE.preview(), "image/jpeg")
+    except Exception as e:
+        return error(str(e), 504)
+
+
 def live_stop(req):
     LIVE.stop()
     return json_response({"ok": True})
@@ -194,11 +224,14 @@ GET = {
     "/api/file": photo_file,
     "/api/live.mjpg": live_stream,
     "/api/live/last-shot.jpg": live_last_shot,
+    "/api/live/preview.jpg": live_preview,
     "/api/live/exposure": live_exposure,
+    "/api/live/controls": live_controls,
     "/api/live/usb": usb_settings,
     "/static/plotly.min.js": plotly_js,
 }
 GET_PREFIX = {  # prefix -> handler(req, filename)
+    "/static/style/": style,  # before /static/: the first match wins
     "/static/": static,
     "/thumbs/library/": library_thumb,
     "/thumbs/camera/": camera_thumb,
@@ -213,5 +246,6 @@ POST = {
     "/api/live/shoot": live_shoot,
     "/api/live/stop": live_stop,
     "/api/live/step": live_step,
+    "/api/live/choose": live_choose,
     "/api/live/usb": set_usb_settings,
 }

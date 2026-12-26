@@ -23,8 +23,15 @@ class Exposure:
         return asdict(self)
 
 
+UNSET = 0xFFFFFFFF  # the camera is choosing this one
+
+
+def f_number_str(f):
+    return f"f/{round(f, 1):g}"
+
+
 def _f_number(raw):
-    return f"f/{round(raw / 100, 1):g}" if raw else None
+    return f_number_str(raw / 100) if raw else None
 
 
 def _shutter(raw):
@@ -38,6 +45,8 @@ def _bias(raw):
 
 
 def _iso(raw):
+    if raw == UNSET:
+        return ""
     value = raw & 0x7FFFFFFF
     return ("Auto " if raw & 0x80000000 else "") + (f"ISO {value}" if value else "")
 
@@ -50,10 +59,26 @@ def _read(cam, prop, decode):
     return decode(raw) if isinstance(raw, int) else None
 
 
+def read_f_number(cam):
+    return _read(cam, c.DPC_F_NUMBER, lambda raw: raw / 100) or None
+
+
+def read_shutter(cam):
+    """Exposure time in seconds, or None while the camera is choosing it."""
+    raw = _read(cam, c.DPC_FUJI_SHUTTER, int)
+    if raw == UNSET:
+        return None
+    if raw:
+        x = (raw & 0x7FFFFFFF) / 1000
+        return (1 / x if raw & 0x80000000 else x) if x else None
+    return _read(cam, c.DPC_EXPOSURE_TIME, lambda raw: raw / 10000) or None
+
+
 def read(cam):
+    seconds = read_shutter(cam)
     return Exposure(
         aperture=_read(cam, c.DPC_F_NUMBER, _f_number),
-        shutter=_read(cam, c.DPC_EXPOSURE_TIME, _shutter),
+        shutter=shutter_str(seconds) if seconds else None,
         exposure=_read(cam, c.DPC_EXPOSURE_BIAS, _bias),
         iso=_read(cam, c.DPC_FUJI_ISO, lambda r: _iso(r).strip() or None),
     )

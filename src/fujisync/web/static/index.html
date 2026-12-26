@@ -4,16 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuji Sync</title>
+<script>
+  // Before the first paint: the saved theme, else the system's.
+  { let t = null;
+    try { t = localStorage.getItem("theme"); } catch {}
+    document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+</script>
+<link rel="stylesheet" href="/static/style/tokens.css">
+<link rel="stylesheet" href="/static/style/components.css">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/plotly.min.js"></script>
 </head>
 <body>
 <nav>
-  <span class="brand">Fuji Sync</span>
-  <button class="tab" data-page="camera">Camera</button>
-  <button class="tab" data-page="live">Live</button>
-  <button class="tab" data-page="library">Library</button>
-  <button class="tab" data-page="stats">Stats</button>
+  <span class="brand-title"><span class="brand-mark"></span>Fuji Sync</span>
+  <div class="segmented">
+    <button class="tab segmented-item" type="button" data-page="camera">Camera</button>
+    <button class="tab segmented-item" type="button" data-page="live">Live</button>
+    <button class="tab segmented-item" type="button" data-page="library">Library</button>
+    <button class="tab segmented-item" type="button" data-page="stats">Stats</button>
+  </div>
   <span class="spacer"></span>
   <button class="btn" id="theme" type="button">Theme</button>
 </nav>
@@ -47,9 +57,9 @@
           <li>Sync fetches thumbnails only. Pick photos in Library to download full files.</li>
         </ol>
         <dl class="kv"><dt>Saving to</dt><dd id="dest"></dd></dl>
-        <button class="btn primary" id="syncbtn" type="button">Sync thumbnails</button>
+        <button class="btn btn-primary" id="syncbtn" type="button">Sync thumbnails</button>
         <button class="btn" id="indexbtn" type="button">Rescan folder</button>
-        <p class="fine">Read-only: never deletes, uploads, or changes camera settings. Wireless gives JPEGs only; RAF needs USB.</p>
+        <p class="fine">Never deletes or uploads. Only settings you change in the Live tab are changed on the camera. Wireless gives JPEGs only; RAF needs USB.</p>
       </div>
     </div>
     <div class="card mt">
@@ -78,18 +88,17 @@
         <label class="inline">Review
           <select id="reviewsecs">
             <option value="0">Off</option><option value="1">1 s</option><option value="2">2 s</option>
-            <option value="3">3 s</option><option value="5">5 s</option>
+            <option value="3">3 s</option><option value="5">5 s</option><option value="hold">Until clicked</option>
           </select>
         </label>
       </div>
-      <div class="exposure" id="exposure">
-        <div class="ctl" data-setting="shutter"><span class="lbl">Shutter</span>
-          <button class="btn step" data-delta="-1" aria-label="Slower shutter">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Faster shutter">+</button></div>
-        <div class="ctl" data-setting="aperture"><span class="lbl">Aperture</span>
-          <button class="btn step" data-delta="-1" aria-label="Wider aperture">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Smaller aperture">+</button></div>
-        <div class="ctl" data-setting="exposure"><span class="lbl">Exp. comp.</span>
-          <button class="btn step" data-delta="-1" aria-label="Darker">−</button><b class="val">–</b><button class="btn step" data-delta="1" aria-label="Brighter">+</button></div>
-        <div class="ctl readonly"><span class="lbl">ISO</span><b class="val" id="isoval">–</b></div>
+      <div class="exposure" id="controls">
+        <label class="ctl"><span class="lbl">Film</span><select data-setting="film" disabled></select></label>
+        <label class="ctl"><span class="lbl">Shutter</span><select data-setting="shutter" disabled></select></label>
+        <label class="ctl"><span class="lbl">Aperture</span><select data-setting="aperture" disabled></select></label>
+        <label class="ctl"><span class="lbl">ISO</span><select data-setting="iso" disabled></select></label>
+        <label class="ctl"><span class="lbl">Exp. comp.</span><select data-setting="exposure" disabled></select></label>
+        <label class="ctl"><span class="lbl">White balance</span><select data-setting="wb" disabled></select></label>
       </div>
       <div class="exposure" id="usbctl">
         <div class="ctl"><span class="lbl">Size</span>
@@ -115,7 +124,7 @@
       <span id="selcount"></span>
       <button class="btn" id="selall" type="button">Select all on camera</button>
       <button class="btn" id="selclear" type="button">Clear</button>
-      <button class="btn primary" id="seldl" type="button">Download selected</button>
+      <button class="btn btn-primary" id="seldl" type="button">Download selected</button>
     </div>
   </section>
 

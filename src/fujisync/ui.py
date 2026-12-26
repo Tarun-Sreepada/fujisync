@@ -1,5 +1,6 @@
 """Console output shared by the CLI and web jobs (the web job captures stdout)."""
 import sys
+import time
 
 VERBOSE = False
 
@@ -21,7 +22,7 @@ def end_progress():
 
 def debug(*parts):
     if VERBOSE:
-        print("  [debug]", *parts, file=sys.stderr, flush=True)
+        print(time.strftime("%H:%M:%S") + f".{time.time() % 1 * 10:.0f}"[:2], "[debug]", *parts, file=sys.stderr, flush=True)
 
 
 def human_size(n):

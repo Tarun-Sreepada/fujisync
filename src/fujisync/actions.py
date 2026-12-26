@@ -1,36 +1,51 @@
 """User-level actions shared by the CLI and the web app."""
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+from fujisync import ui
 from fujisync.config import PHOTO_DIR
 from fujisync.bluetooth import wifi
 from fujisync.camera import FujiCamera, transfer
 from fujisync.library import indexer
 
 
-# Set by use_usb(): photos then come over the cable instead of Wi-Fi.
-USB = False
-_MAIN = None  # MainThread runner when called from other threads (the web app)
+_FORCED = None  # "usb" or "wifi" when the user asked for one; None = USB if it's plugged in
+_MAIN = None    # MainThread runner when called from other threads (the web app)
 
 
-def use_usb(main=None):
-    """Talk to the camera over USB (its plain USB file mode). `main` routes calls to the main
-    thread, which ImageCaptureCore needs; leave it out when already on the main thread."""
-    global USB, _MAIN
-    USB, _MAIN = True, main
+def configure(transport=None, main=None):
+    """Pick the link: "usb", "wifi", or None to detect it on each connection. `main` routes USB
+    calls to the main thread, which ImageCaptureCore needs; leave it out when already on it."""
+    global _FORCED, _MAIN
+    _FORCED, _MAIN = transport, main
+
+
+def use_usb():
+    """Should the next connection go over the cable?"""
+    if _FORCED:
+        return _FORCED == "usb"
+    from fujisync.camera import usb
+    return usb.plugged_in()
 
 
 def _on_camera_thread(fn):
-    return _MAIN.call(fn, timeout=None) if _MAIN else fn()
+    """Run fn(usb) where its link needs it: USB on the main thread, Wi-Fi right here."""
+    usb = use_usb()
+    if usb and _MAIN:
+        return _MAIN.call(lambda: fn(usb), timeout=None)
+    return fn(usb)
 
 
 @contextmanager
-def connected_camera(live=False):
-    """Wake the camera over BLE, join its Wi-Fi, and hold a PTP session open.
-    With use_usb(), open it over the cable instead (no Bluetooth or Wi-Fi)."""
-    if USB:
+def connected_camera(live=False, usb=None):
+    """Hold a PTP session open: over the cable if the camera is plugged in, otherwise by waking
+    it over BLE and joining its Wi-Fi. `usb` settles it when the caller already knows."""
+    if use_usb() if usb is None else usb:
         yield from _usb_camera(live)
         return
+    if sys.platform == "darwin" and _FORCED != "wifi":
+        ui.say("No camera found on the USB cable, so using Bluetooth and Wi-Fi.")
     wifi.wake_and_join()
     cam = FujiCamera()
     try:
@@ -58,21 +73,21 @@ def _usb_camera(live):
 
 
 def sync_thumbnails():
-    def run():
-        with connected_camera() as cam:
+    def run(usb):
+        with connected_camera(usb=usb) as cam:
             return transfer.sync_thumbnails(cam)
     return _on_camera_thread(run)
 
 
 def download(keys=None, dest: Path = PHOTO_DIR):
-    def run():
-        with connected_camera() as cam:
+    def run(usb):
+        with connected_camera(usb=usb) as cam:
             transfer.download(cam, dest, keys)
     _on_camera_thread(run)
     indexer.index([dest])
 
 
 def open_live_session():
-    """Returns a camera in live view; caller must close() it."""
-    with connected_camera(live=True) as cam:
+    """Returns a camera in live view over Wi-Fi; caller must close() it."""
+    with connected_camera(live=True, usb=False) as cam:
         return cam

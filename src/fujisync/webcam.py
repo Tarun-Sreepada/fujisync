@@ -9,7 +9,7 @@ from contextlib import contextmanager
 import numpy as np
 from PIL import Image
 
-from fujisync import ui
+from fujisync import actions, ui
 from fujisync.web.live import LiveSession
 
 FPS = 30
@@ -67,9 +67,11 @@ def _first_frame(next_frame, tries=50):
     raise RuntimeError("the camera sent no live-view frames")
 
 
-def run(mirror=False, usb=False, size="1024", quality="fine"):
+def run(mirror=False, usb=None, size="1024", quality="fine"):
+    """usb: True/False to force the link, None to use the cable if the camera is on it."""
     import pyvirtualcam
 
+    usb = actions.use_usb() if usb is None else usb
     with (_usb_frames(size, quality) if usb else _wifi_frames()) as next_frame:
         img = _first_frame(next_frame)
         h, w = img.shape[:2]

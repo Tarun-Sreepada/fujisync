@@ -9,16 +9,15 @@ import * as viewer from "./viewer.js";
 
 const PAGES = {camera, live, library, stats};
 
-function initTheme() {
-  const saved = prefs.get("theme", null);
-  if (saved) document.documentElement.dataset.theme = saved;
+function initTheme() {  // index.html has already applied the saved or system theme
+  const root = document.documentElement;
+  const label = () => { $("theme").textContent = root.dataset.theme === "dark" ? "Light" : "Dark"; };
   $("theme").onclick = () => {
-    const dark = document.documentElement.dataset.theme
-      ? document.documentElement.dataset.theme === "dark"
-      : matchMedia("(prefers-color-scheme: dark)").matches;
-    document.documentElement.dataset.theme = dark ? "light" : "dark";
-    prefs.set("theme", document.documentElement.dataset.theme);
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    prefs.set("theme", root.dataset.theme);
+    label();
   };
+  label();
 }
 
 function show(page) {

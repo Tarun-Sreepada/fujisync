@@ -26,8 +26,25 @@ class Photo:
         return head + ptp_str(self.name) + ptp_str(self.captured) + ptp_str("") + ptp_str("")
 
 
+# GetDeviceInfo (0x902B) as a real X-T30 II answers it in remote mode
+X_T30_II_SETTINGS = (
+    "0a00000016000000125004000100000000020300000002000400140000000c500400010200098002020009800a8028000000"
+    "055004000102000d80020c0002000400068001800280038006000a800b800c800d800e804e00000010500300010000000002"
+    "1f0048f495f5e3f630f87df9cbfa18fc65fdb3fe00004d019b02e80335058306d0071d096b0ab80b000000000000a0f66009"
+    "1900000005500400010000000cd73400000001d0040001010001000212000100020003000400050006000700080009000a00"
+    "0b000c000d000e000f001000110012007c0000002ad0060001ffffffffffffffff021a00900100802003008040060080800c"
+    "00800019008000320080a0000000c8000000fa0000004001000090010000f40100008002000020030000e8030000e2040000"
+    "40060000d0070000c4090000800c0000a00f00008813000000190000401f000010270000003200001e0000007cd106000100"
+    "000000050702030100000000090d0910010000001300000045d2020001000402050000010203041400000019d00400010100"
+    "0100020200000001001000000046d202000100000202000000"
+)
+
+
 class MockCamera:
     def __init__(self, photos, base_port):
+        self.preview_polls = 0
+        self.ignored_writes = set()  # answered OK but not applied, as the real camera does
+        self.device_info = bytes.fromhex(X_T30_II_SETTINGS)
         self.photos = photos
         self.ports = (base_port, base_port + 1, base_port + 2)
         self.props = {0xDF00: 6, 0xDF21: 4, 0xDF22: 5, 0xDF24: 0x2000A, 0xDF25: 4, 0xD222: len(photos),
@@ -112,7 +129,8 @@ class MockCamera:
             value = int.from_bytes(self._recv(c, l2 - 12), "little")
             if params[0] == 0xDF22 and self.props[0xDF00] == 6:
                 return self._hang()  # real camera never answers this in remote mode
-            self.props[params[0]] = value
+            if params[0] not in self.ignored_writes:
+                self.props[params[0]] = value
         elif op == 0x1015:
             data = self._events() if params[0] == 0xD212 else struct.pack("<I", self.props.get(params[0], 0))
         elif op == 0x1008:
@@ -124,6 +142,13 @@ class MockCamera:
             data = self.photos[h - 1].data[off:off + n]
         elif op == 0x100E:
             self.captures += 1
+            self.preview_polls = 2  # not ready for the first polls after a shot
+        elif op == 0x9022:
+            self.preview_polls -= 1
+            ready = self.captures if self.preview_polls < 0 else self.captures - 1
+            data = b"\xff\xd8shot%d\xff\xd9" % ready if ready > 0 else b""
+        elif op == 0x902B:
+            data = self.device_info
         elif op in (0x902C, 0x902D, 0x902E):
             if self.refuse_steps:
                 c.sendall(struct.pack("<IHHI", 12, 3, 0x2019, tid))  # DeviceBusy
@@ -133,11 +158,17 @@ class MockCamera:
             if op == 0x902D:
                 self.props[0x5007] = round(self.props[0x5007] * 2 ** (delta / 6))
             if op == 0x902E:
-                self.props[0x5010] = (self.props[0x5010] + 333 * delta) & 0xFFFF
+                self.props[0x5010] = round(self._bias() + 1000 / 3 * delta) & 0xFFFF
         if data is not None:
             c.sendall(struct.pack("<IHHI", 12 + len(data), 2, op, tid) + data)
         c.sendall(struct.pack("<IHHI", 12, 3, OK, tid))
         return op != 0x1003
+
+    def _bias(self):
+        """Exposure compensation in exact thirds, so repeated clicks don't drift."""
+        raw = self.props[0x5010]
+        ev = raw - 0x10000 if raw & 0x8000 else raw
+        return round(ev * 3 / 1000) * 1000 / 3
 
     def _events(self):
         ev = [] if self._events_sent else [(0xDF00, self.props[0xDF00]), (0xD222, len(self.photos))]

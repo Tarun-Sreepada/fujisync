@@ -2,8 +2,10 @@
 import threading
 import time
 
-from fujisync import actions
-from fujisync.camera import exposure
+from fujisync import actions, ui
+from fujisync.camera import controls, exposure
+
+PREVIEW_TIMEOUT_S = 15  # focusing and a long exposure come first
 
 
 class LiveSession:
@@ -13,6 +15,7 @@ class LiveSession:
         self.cam = None
         self.shots = 0
         self.last_shot = None  # live-view frame at the moment of the last shutter press
+        self._preview = b""    # the last photo's preview, to tell when a new one has arrived
 
     @property
     def on(self):
@@ -42,10 +45,34 @@ class LiveSession:
     def shoot(self):
         if not self.on:
             raise RuntimeError("Live view is not running")
+        self._preview = self.cam.capture_preview()
         frame = self.cam.stream.frame
         self.cam.shoot()
         self.shots += 1
         self.last_shot = frame
+
+    def preview(self):
+        """The picture just taken (JPEG), once the camera has it ready (~2 s after the shutter)."""
+        start = time.monotonic()
+        end = start + PREVIEW_TIMEOUT_S
+        while self.on and time.monotonic() < end:
+            jpg = self.cam.capture_preview()
+            if jpg and jpg != self._preview:
+                ui.debug(f"photo preview ready after {time.monotonic() - start:.1f}s ({len(jpg)}B)")
+                return jpg
+            time.sleep(0.1)
+        raise RuntimeError("The camera sent no picture. It may not have been able to focus.")
+
+    def controls(self):
+        if not self.on:
+            raise RuntimeError("Live view is not running")
+        return controls.read(self.cam)
+
+    def choose(self, setting, value):
+        if not self.on:
+            raise RuntimeError("Live view is not running")
+        controls.choose(self.cam, setting, value)
+        return controls.read(self.cam)
 
     def exposure(self):
         if not self.on:

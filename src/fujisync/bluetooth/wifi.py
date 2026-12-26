@@ -3,6 +3,7 @@ import asyncio
 from dataclasses import dataclass
 
 from bleak import BleakClient
+from bleak.exc import BleakError
 
 from fujisync import ui
 from fujisync.bluetooth import join as netjoin, store, uuids
@@ -10,6 +11,7 @@ from fujisync.bluetooth.pairing import authenticate, read_text
 from fujisync.bluetooth.scan import find_camera
 
 WIFI_UP, WIFI_BUSY = 1, 0
+RETRY_WAIT_S = 2
 
 
 @dataclass
@@ -18,9 +20,23 @@ class CameraAP:
     password: str | None
 
 
-async def wake(pairing=None):
-    """Ask the paired camera to start its access point. Returns its SSID/password."""
+async def wake(pairing=None, attempts=3):
+    """Ask the paired camera to start its access point. Returns its SSID/password.
+    The camera sometimes drops the first Bluetooth connection, so try a few times."""
     pairing = pairing or store.require()
+    for left in reversed(range(attempts)):
+        try:
+            return await _wake_once(pairing)
+        except (BleakError, TimeoutError) as e:
+            ui.debug(f"bluetooth: {e!r}")
+            if left:
+                ui.say("The camera dropped the Bluetooth connection; trying again...")
+                await asyncio.sleep(RETRY_WAIT_S)
+    raise SystemExit("The camera keeps dropping the Bluetooth connection. Unplug its USB cable and turn it "
+                     "off and on. If that doesn't help, pair again: its settings may have been reset.")
+
+
+async def _wake_once(pairing):
     dev, _ = await find_camera(address=pairing.address, timeout=20)
     if not dev:
         raise SystemExit("Camera not found. Is it on, with Bluetooth enabled?")

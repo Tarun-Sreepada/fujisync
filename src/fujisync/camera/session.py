@@ -1,7 +1,8 @@
 """One PTP/IP session with the camera. Follows libfuji's fuji_setup() sequence.
 
-Read-only by design: the only property writes are the per-session handshake values
-Fuji's phone app also sets (DF00/DF01/DF24/DF25/D227). No upload or delete ops exist here.
+Never uploads or deletes: no such ops exist here. The property writes are the per-session
+handshake values Fuji's phone app also sets (DF00/DF01/DF24/DF25/D227), plus the shooting
+settings the user picks in live view (camera.controls).
 """
 import errno
 import socket
@@ -203,6 +204,10 @@ class FujiCamera:
         self.poll_events()
         self.transact(c.OC_INITIATE_CAPTURE, [0, 0], timeout=30)
         self.poll_events()
+
+    def capture_preview(self):
+        """A 640x480 JPEG of the last photo taken; b"" while the camera is still working on it."""
+        return self.transact(c.OC_FUJI_GET_CAPTURE_PREVIEW)
 
     # ---- objects ----
     def object_info(self, handle):

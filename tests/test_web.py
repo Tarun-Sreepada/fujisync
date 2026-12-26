@@ -1,5 +1,6 @@
 """The HTTP layer: routing, path safety, the job runner."""
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -34,6 +35,13 @@ def test_index_and_static(server):
     assert get(server + "/static/main.js")[0] == 200
     status, body = get(server + "/static/plotly.min.js")
     assert status == 200 and len(body) > 1_000_000
+
+
+def test_page_stylesheets_are_served(server):
+    page = get(server + "/")[1].decode()
+    sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page)
+    assert len(sheets) == 3
+    assert all(get(server + href)[0] == 200 for href in sheets)
 
 
 def test_status_and_library_empty(server):

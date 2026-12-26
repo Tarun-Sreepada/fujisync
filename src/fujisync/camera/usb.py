@@ -15,7 +15,10 @@ All calls must come from the main thread: ImageCaptureCore delivers replies on i
 which we pump while waiting. MainThread lets other threads (the web server) queue work there.
 """
 import queue
+import re
 import struct
+import subprocess
+import sys
 import time
 
 from fujisync import ui
@@ -30,13 +33,32 @@ LIVEVIEW_SIZES = {"1024": 1, "640": 2, "320": 3}       # width -> value (4:3 fra
 LIVEVIEW_QUALITIES = {"fine": 1, "basic": 3}           # 2 is refused
 
 
-def _pump(done, timeout, what):
+def plugged_in():
+    """Is a Fujifilm camera on the USB bus? Only looks at the bus, so it's quick (~30 ms), works
+    from any thread and doesn't disturb the camera."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "IOUSBHostDevice", "-d", "1", "-l", "-w0"],
+                             capture_output=True, text=True, errors="replace", timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return re.search(rf'"idVendor" = {FUJI_VENDOR_ID}\b', out) is not None
+
+
+def _pump_once(seconds=0.001):
     from Foundation import NSDate, NSDefaultRunLoopMode, NSRunLoop
-    loop, end = NSRunLoop.currentRunLoop(), time.monotonic() + timeout
+    NSRunLoop.currentRunLoop().runMode_beforeDate_(
+        NSDefaultRunLoopMode, NSDate.dateWithTimeIntervalSinceNow_(seconds)
+    )
+
+
+def _pump(done, timeout, what):
+    end = time.monotonic() + timeout
     while not done():
         if time.monotonic() > end:
             raise TimeoutError(f"timed out waiting for {what}")
-        loop.runMode_beforeDate_(NSDefaultRunLoopMode, NSDate.dateWithTimeIntervalSinceNow_(0.001))
+        _pump_once(0.001)
 
 
 _DELEGATE = None
@@ -59,7 +81,7 @@ def _make_delegate_class():
     class Delegate(NSObject):
         def init(self):
             self = objc.super(Delegate, self).init()
-            self.cameras, self.ready, self.opened, self.error, self.removed = [], False, False, None, False
+            self.cameras, self.ready, self.opened, self.closed, self.error, self.removed = [], False, False, False, None, False
             self.events = []  # raw PTP event containers, newest last
             return self
 
@@ -80,7 +102,7 @@ def _make_delegate_class():
             self.ready = True
 
         def device_didCloseSessionWithError_(self, device, error):
-            pass
+            self.closed = True
 
         def didRemoveDevice_(self, device):
             self.removed = True
@@ -108,13 +130,14 @@ class UsbCamera:
         self.tid = 1
         self.cam_name = "?"
         self.capturing = False
+        self.pc_control = False
         self.handles = []
 
     # ---- connection ----
     def connect(self, timeout=15):
         self.delegate = self._browse()
         d = self.delegate
-        d.ready, d.opened, d.error, d.removed = False, False, None, False
+        d.ready, d.opened, d.closed, d.error, d.removed = False, False, False, None, False
         ui.say("Looking for the camera on USB ...")
         _pump(self._find, timeout, "a Fujifilm camera on USB (is it on, in USB data mode?)")
         self.cam_name = self.device.name()
@@ -189,7 +212,8 @@ class UsbCamera:
         d = self.transact(c.OC_GET_OBJECT_HANDLES, [0xFFFFFFFF, 0, 0], timeout=30)
         n = struct.unpack_from("<I", d)[0]
         handles = struct.unpack_from(f"<{n}I", d, 4)
-        if handles == (LIVEVIEW_HANDLE,):
+        # In X WEBCAM mode the card reads as empty (or as just the live-view buffer).
+        if handles == (LIVEVIEW_HANDLE,) or (not handles and c.DPC_PRIORITY_MODE in self.properties()):
             raise RuntimeError("the camera is in X WEBCAM mode, which doesn't show the card; "
                                "set Connection Mode to its plain USB (card reader) mode for photos")
         self.handles = []
@@ -244,7 +268,9 @@ class UsbCamera:
         end = time.monotonic() + timeout
         while True:
             try:
-                return self.transact(c.OC_SET_PROP, [c.DPC_PRIORITY_MODE], struct.pack("<H", c.PRIORITY_PC))
+                res = self.transact(c.OC_SET_PROP, [c.DPC_PRIORITY_MODE], struct.pack("<H", c.PRIORITY_PC))
+                self.pc_control = True
+                return res
             except PTPError as e:
                 if e.code != c.RC_DEVICE_BUSY or time.monotonic() > end:
                     raise
@@ -253,12 +279,38 @@ class UsbCamera:
             except PTPError:
                 time.sleep(0.5)
 
-    def operations(self):
-        """Operation codes from GetDeviceInfo."""
+    def release_control(self, timeout=2):
+        """Hand control back to the camera so its screen and dials wake up."""
+        if not self.pc_control:
+            return
+        self.pc_control = False
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                self.transact(c.OC_SET_PROP, [c.DPC_PRIORITY_MODE], struct.pack("<H", c.PRIORITY_CAMERA), timeout=3)
+                return
+            except PTPError as e:
+                if e.code != c.RC_DEVICE_BUSY or time.monotonic() > end:
+                    raise
+                time.sleep(0.1)
+
+    def _device_info(self):
+        """(operations, events, properties): the code lists at the start of GetDeviceInfo."""
         d = self.transact(c.OC_GET_DEVICE_INFO)
         off = 8 + 1 + d[8] * 2 + 2  # std version, vendor ext id/version, ext description, functional mode
-        n = struct.unpack_from("<I", d, off)[0]
-        return set(struct.unpack_from(f"<{n}H", d, off + 4))
+        lists = []
+        for _ in range(3):
+            n = struct.unpack_from("<I", d, off)[0]
+            lists.append(set(struct.unpack_from(f"<{n}H", d, off + 4)))
+            off += 4 + 2 * n
+        return lists
+
+    def operations(self):
+        return self._device_info()[0]
+
+    def properties(self):
+        """The property codes offered in the camera's current Connection Mode."""
+        return self._device_info()[2]
 
     def set_liveview(self, size="1024", quality="fine"):
         """Live-view frame size and JPEG quality; takes effect on the next start_live()."""
@@ -292,14 +344,24 @@ class UsbCamera:
         return jpg
 
     # ---- teardown ----
+    def _close_session(self, timeout=3):
+        if (not self.device or not self.delegate or not self.delegate.opened
+                or self.delegate.removed or self.delegate.closed):
+            return
+        self.delegate.closed = False
+        self.device.requestCloseSession()
+        _pump(lambda: self.delegate.closed or self.delegate.removed, timeout, "the camera session to close")
+
     def close(self):
-        for step in (self.stop_live,
-                     lambda: self.device and self.device.requestCloseSession()):
-            try:
-                step()
-            except Exception as e:
-                ui.debug(f"usb close: {e}")
+        if not (self.delegate and self.delegate.removed):
+            for step in (self.stop_live, self.release_control, self._close_session):
+                try:
+                    step()
+                except Exception as e:
+                    ui.debug(f"usb close: {e}")
         self.capturing = False
+        self.pc_control = False
+        self.device = None
 
 
 class MainThread:
@@ -324,12 +386,12 @@ class MainThread:
     def run(self, should_stop):
         while not should_stop():
             try:
-                fn, done = self._jobs.get(timeout=0 if self.idle else 0.05)
+                fn, done = self._jobs.get(timeout=0 if self.idle else 0.02)
             except queue.Empty:
                 if self.idle:
                     self._run_idle()
                 else:
-                    _pump(lambda: True, 1, "run loop")
+                    _pump_once(0.01)
                 continue
             try:
                 done.put((True, fn()))

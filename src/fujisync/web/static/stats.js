@@ -3,7 +3,7 @@ import {$, api, esc, fillSelect} from "./util.js";
 import {jobJustFinished, onStatus} from "./status.js";
 
 const FILTERS = [["camera", "Camera"], ["lens", "Lens"], ["film", "Film simulation"], ["year", "Year"]];
-let visible = false, dirty = true, figures = [];
+let visible = false, dirty = true, figures = [], lastCharts = [];
 
 export function init() {
   $("statfilters").innerHTML = FILTERS.map(([k, label]) =>
@@ -53,30 +53,41 @@ function renderRecipes(rows) {
 }
 
 function renderCharts(charts) {
+  lastCharts = charts;
   figures.forEach(id => Plotly.purge(id));
   $("charts").innerHTML = charts.map(c => `<section class="card"><h2>${esc(c.title)}</h2><div id="chart-${c.key}"></div></section>`).join("");
+  const colors = themeColors();
   figures = charts.map(c => {
     const id = "chart-" + c.key;
-    Plotly.newPlot(id, c.figure.data, withTheme(c.figure.layout), {displayModeBar: false, responsive: true});
+    Plotly.newPlot(id, c.figure.data.map(t => themedTrace(t, colors)), themedLayout(c.figure.layout, colors),
+                   {displayModeBar: false, responsive: true});
     return id;
   });
 }
 
-// Ink colors come from the page's CSS tokens so charts follow light/dark mode.
+// Chart colors come from the style's CSS tokens so they follow light/dark mode.
 function themeColors() {
-  const css = getComputedStyle(document.documentElement);
-  return {ink: css.getPropertyValue("--text-secondary").trim(), grid: css.getPropertyValue("--border").trim()};
+  const css = getComputedStyle(document.documentElement), get = name => css.getPropertyValue(name).trim();
+  return {ink: get("--chart-axis"), grid: get("--chart-grid"), series: get("--chart-series-1"),
+          fill: get("--divider"), font: get("--font-mono")};
+}
+
+// Every chart has one series, drawn in the style's first color with square bars. Heatmaps keep
+// their own scale: there the color carries the meaning.
+function themedTrace(trace, {series, fill}) {
+  if (trace.type === "heatmap") return trace;
+  const t = {...trace};
+  if (t.marker) t.marker = {...t.marker, color: series, ...(t.type === "bar" && {cornerradius: 0})};
+  if (t.line) t.line = {...t.line, color: series};
+  if (t.fillcolor) t.fillcolor = fill;
+  return t;
 }
 
 // Merge colors into the figure's own axis settings (log scales, categories, ...) without replacing them.
-function withTheme(layout) {
-  const {ink, grid} = themeColors();
-  return {...layout, font: {...layout.font, color: ink},
+function themedLayout(layout, {ink, grid, font}) {
+  return {...layout, font: {...layout.font, color: ink, family: font, size: 11},
           xaxis: {...layout.xaxis, gridcolor: grid, linecolor: grid},
           yaxis: {...layout.yaxis, gridcolor: grid, linecolor: grid}};
 }
 
-function restyle() {
-  const {ink, grid} = themeColors();
-  figures.forEach(id => Plotly.relayout(id, {"font.color": ink, "xaxis.gridcolor": grid, "yaxis.gridcolor": grid}));
-}
+function restyle() { renderCharts(lastCharts); }

@@ -22,6 +22,8 @@ OC_SET_PROP = 0x1016
 OC_TERMINATE_OPEN_CAPTURE = 0x1018
 OC_GET_PARTIAL_OBJECT = 0x101B
 OC_INITIATE_OPEN_CAPTURE = 0x101C
+OC_FUJI_GET_CAPTURE_PREVIEW = 0x9022  # JPEG of the last shot; empty until it is ready
+OC_FUJI_GET_DEVICE_INFO = 0x902B      # settings and the values they take, in remote mode
 OC_FUJI_STEP_SHUTTER = 0x902C   # one param: direction, 1 = up, 0 = down (verified on X-T30 II)
 OC_FUJI_STEP_APERTURE = 0x902D
 OC_FUJI_STEP_EXPOSURE_BIAS = 0x902E
@@ -37,7 +39,11 @@ RC_SESSION_ALREADY_OPEN = 0x201E
 # Standard PTP exposure properties (as the X-T4 log reports them)
 DPC_F_NUMBER = 0x5007          # u16, f-number x 100
 DPC_EXPOSURE_TIME = 0x500D     # u32, units of 1/10000 s
+DPC_EXPOSURE_PROGRAM = 0x500E  # u16; 1 = M, 2 = P, 3 = A (aperture priority), 4 = S
 DPC_EXPOSURE_BIAS = 0x5010     # s16, 1/1000 EV
+DPC_WHITE_BALANCE = 0x5005
+DPC_FUJI_FILM_SIMULATION = 0xD001
+DPC_FUJI_SHUTTER = 0xD240      # u32; top bit = 1/x s, low bits x 1000; all ones = auto
 DPC_FUJI_ISO = 0xD02A          # top bit = Auto, low bits = ISO
 
 # Fuji device properties

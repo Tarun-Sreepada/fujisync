@@ -2,8 +2,8 @@
 import {$, api, plural, prefs} from "./util.js";
 import {onStatus, refresh, startJob} from "./status.js";
 
-let liveOn = false, shots = 0, streaming = false, visible = false, reviewTimer = null, exposureTimer = null;
-let usb = false;  // live view over the USB cable (X WEBCAM mode): no shutter or exposure controls
+let liveOn = false, shots = 0, streaming = false, visible = false, reviewTimer = null, controlsTimer = null;
+let usb = false;  // over the USB cable (X WEBCAM mode): no shutter or exposure controls
 
 export function init() {
   $("livestart").onclick = () => startJob("/api/live/start");
@@ -13,9 +13,10 @@ export function init() {
   document.addEventListener("keydown", e => {
     if (e.code === "Space" && visible && liveOn && !usb && e.target === document.body) { e.preventDefault(); shoot(); }
   });
-  $("reviewsecs").value = prefs.get("reviewSecs", "1");
-  $("reviewsecs").onchange = e => prefs.set("reviewSecs", e.target.value);
-  $("exposure").addEventListener("click", onStepClick);
+  $("reviewsecs").value = prefs.get("review", "hold");
+  $("reviewsecs").onchange = e => prefs.set("review", e.target.value);
+  $("controls").addEventListener("change", onChoose);
+  $("reviewimg").onclick = endReview;
   $("usbsize").onchange = $("usbquality").onchange = setUsbSettings;
   onStatus(render);
 }
@@ -23,10 +24,10 @@ export function init() {
 export function setVisible(v) { visible = v; syncStream(); }
 
 function render(s) {
-  if (s.transport === "usb" && !usb) {
-    usb = true;
-    $("liveidlehint").textContent = "Camera on, Connection Mode set to X WEBCAM, cable plugged in. Start connects over USB (~2 s).";
-  }
+  usb = s.transport === "usb";
+  $("liveidlehint").textContent = usb
+    ? "Camera found on USB. Set its Connection Mode to X WEBCAM, then start (~2 s)."
+    : "Camera on, Bluetooth on, normal shooting screen. Start connects over Bluetooth and Wi-Fi (~20 s). For USB, plug the cable in.";
   liveOn = s.live;
   shots = s.shots;
   $("livestart").disabled = s.job.running;
@@ -43,9 +44,9 @@ function syncStream() {
   $("shoot").style.display = usb ? "none" : "";
   $("livestop").disabled = !liveOn;
   $("livestart").style.display = liveOn ? "none" : "";
-  $("exposure").classList.toggle("on", liveOn && !usb);
+  $("controls").classList.toggle("on", liveOn && !usb);
   $("usbctl").classList.toggle("on", usb);
-  pollExposure(liveOn && visible && !usb);
+  pollControls(liveOn && visible && !usb);
   pollUsb(usb && visible);
 }
 
@@ -76,41 +77,60 @@ async function setUsbSettings() {
   else showUsb(r);
 }
 
-// ---- exposure controls ----
-function pollExposure(on) {
-  if (on && !exposureTimer) { loadExposure(); exposureTimer = setInterval(loadExposure, 2000); }
-  if (!on && exposureTimer) { clearInterval(exposureTimer); exposureTimer = null; }
+// ---- shooting settings ----
+let choosing = false;
+
+function pollControls(on) {
+  if (on && !controlsTimer) { loadControls(); controlsTimer = setInterval(loadControls, 2000); }
+  if (!on && controlsTimer) { clearInterval(controlsTimer); controlsTimer = null; }
 }
 
-async function loadExposure() {
-  const r = await api("/api/live/exposure");
-  if (!r.error) showExposure(r);
+const menus = () => document.querySelectorAll("#controls select");
+
+async function loadControls() {
+  if (choosing) return;
+  const r = await api("/api/live/controls");
+  if (!r.error && !choosing) showControls(r);
 }
 
-function showExposure(e) {
-  document.querySelectorAll("#exposure .ctl[data-setting]").forEach(ctl => {
-    ctl.querySelector(".val").textContent = e[ctl.dataset.setting] ?? "–";
+function showControls(r) {
+  menus().forEach(sel => {
+    const {value, label, options} = r[sel.dataset.setting];
+    if (sel === document.activeElement && !sel.disabled) return;  // don't disturb an open menu
+    const key = JSON.stringify([label, options]);
+    if (sel.dataset.key !== key) {
+      const items = options.map(([v, text]) => new Option(v === value && label ? label : text, v));
+      sel.replaceChildren(new Option(value == null && label ? label : "Set by camera", ""), ...items);
+      sel.options[0].disabled = sel.options[0].hidden = true;
+      sel.dataset.key = key;
+    }
+    sel.value = value ?? "";
+    sel.disabled = !options.length;
   });
-  $("isoval").textContent = e.iso ?? "–";
 }
 
-async function onStepClick(e) {
-  const btn = e.target.closest(".step");
-  if (!btn) return;
-  const setting = btn.closest(".ctl").dataset.setting;
-  btn.disabled = true;
-  const r = await api("/api/live/step", {setting, delta: +btn.dataset.delta});
-  btn.disabled = false;
-  if (r.error) message(r.error, true);
-  else showExposure(r);
+async function onChoose(e) {
+  const sel = e.target;
+  choosing = true;
+  menus().forEach(m => m.disabled = true);
+  sel.blur();
+  const r = await api("/api/live/choose", {setting: sel.dataset.setting, value: +sel.value});
+  choosing = false;
+  if (r.error) { message(r.error, true); await loadControls(); }
+  else { message(""); showControls(r); }
 }
+
+const ERROR_SHOWS_MS = 15000;
+let errorUntil = 0;  // the status line, refreshed every few seconds, leaves an error up until then
 
 function message(text, isError = false) {
+  errorUntil = isError ? Date.now() + ERROR_SHOWS_MS : 0;
   $("livemsg").className = isError ? "livemsg err" : "livemsg";
   $("livemsg").textContent = text;
 }
 
 function renderJobMessage(job) {
+  if (liveOn && Date.now() < errorUntil) return;
   if (job.running) message(job.log[job.log.length - 1] || "Connecting…");
   else if (job.error) message("Couldn't start live view: " + job.error, true);
   else if (liveOn && usb) message("Live over USB. Size and quality apply right away.");
@@ -134,15 +154,27 @@ function flash() {
   box.classList.add("flash");
 }
 
-// Freeze on the frame from the shutter press for N seconds, then back to live.
-function review() {
-  const secs = +$("reviewsecs").value;
-  if (!secs) return;
-  const box = $("stagebox"), img = $("reviewimg");
-  img.onload = () => {
-    box.classList.add("reviewing");
-    clearTimeout(reviewTimer);
-    reviewTimer = setTimeout(() => box.classList.remove("reviewing"), secs * 1000);
-  };
+function endReview() {
+  clearTimeout(reviewTimer);
+  $("stagebox").classList.remove("reviewing");
+}
+
+// Show the frame from the shutter press at once, then the real photo when the camera has it.
+// It stays for the chosen time, or until clicked, and the next shot replaces it.
+let shotNo = 0;
+
+async function review() {
+  const secs = $("reviewsecs").value, img = $("reviewimg"), mine = ++shotNo;
+  if (secs === "0") return;
+  endReview();
   img.src = "/api/live/last-shot.jpg?" + Date.now();
+  $("stagebox").classList.add("reviewing");
+  const r = await fetch("/api/live/preview.jpg?" + Date.now(), {cache: "no-store"});
+  if (mine !== shotNo) return;
+  if (!r.ok) { endReview(); message((await r.json()).error, true); return; }
+  const url = URL.createObjectURL(await r.blob());
+  if (mine !== shotNo) return URL.revokeObjectURL(url);
+  img.onload = () => URL.revokeObjectURL(url);
+  img.src = url;
+  if (secs !== "hold") reviewTimer = setTimeout(endReview, +secs * 1000);
 }

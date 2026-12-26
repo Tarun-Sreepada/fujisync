@@ -1,7 +1,8 @@
 """HTTP plumbing: parse the request, dispatch through routes, send the response."""
 import json
-import threading
 import mimetypes
+import sys
+import threading
 import urllib.parse
 import webbrowser
 from dataclasses import dataclass
@@ -98,14 +99,15 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def serve(host=WEB_HOST, port=WEB_PORT, open_browser=True, usb=False):
+def serve(host=WEB_HOST, port=WEB_PORT, open_browser=True, transport=None):
     srv = ThreadingHTTPServer((host, port), Handler)
     main = None
-    if usb:  # ImageCaptureCore needs the main thread, so the server moves to a background one
+    if sys.platform == "darwin" and transport != "wifi":
+        # USB (ImageCaptureCore) needs the main thread, so the server moves to a background one
         from fujisync.camera.usb import MainThread
         main = MainThread()
-        routes.use_usb(main)
-        actions.use_usb(main)
+        routes.enable_usb(main)
+    actions.configure(transport, main)
     shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
     url = f"http://{shown}:{port}/"
     print(f"fujisync app running at {url}  (listening on {host or '*'}:{port}; Ctrl+C to quit)")

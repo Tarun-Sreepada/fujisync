@@ -60,7 +60,7 @@ The app has four tabs:
 | Tab | What it does |
 |---|---|
 | **Camera** | Pair the camera, connect, and pull in thumbnails of everything on the card. |
-| **Live** | Watch the camera's view live, take pictures, and adjust shutter speed, aperture and exposure compensation. |
+| **Live** | Watch the camera's view live, take pictures, and change film simulation, shutter speed, aperture, ISO, exposure compensation and white balance (over Wi-Fi). What you change stays set on the camera. |
 | **Library** | Pick the photos you want and download them at full size. |
 | **Stats** | Charts of how you shoot. |
 
@@ -68,8 +68,13 @@ Before connecting, turn the camera on and leave it on its normal shooting screen
 wakes the camera over Bluetooth and joins its Wi-Fi by itself (about 20 seconds). While
 connected, your computer may leave your normal Wi-Fi network. It goes back when you're done.
 
-**Exposure buttons not doing anything?** Move the camera's mode lever off **AUTO**, and set the
-shutter and aperture dials to **A** for the settings you want to control from the app.
+**A setting won't change?** The camera ignores the app for anything it is choosing itself (shown
+as "Auto" in the menu). Move the mode lever off **AUTO**, then:
+
+- **Shutter speed:** turn the shutter dial from A to **T**, or to a speed.
+- **Aperture:** turn the lens's aperture ring off A. For a lens without a ring, set **APERTURE
+  SETTING** to **MANUAL** in the camera's BUTTON/DIAL SETTING menu.
+- **Exposure compensation:** turn that dial to **C**.
 
 ---
 
@@ -81,9 +86,12 @@ camera's **Network/USB Setting** menu):
 
 | To... | Set Connection Mode to | Then run |
 |---|---|---|
-| Copy photos (JPEG and RAW) | plain **USB** (card reader) mode | `uv run fujisync app --usb` and use the Camera and Library tabs |
-| Use the camera as a webcam | **X WEBCAM** | `uv run fujisync webcam --usb` |
-| Watch live view in the browser | **X WEBCAM** | `uv run fujisync app --usb` and use the Live tab |
+| Copy photos (JPEG and RAW) | plain **USB** (card reader) mode | `uv run fujisync app` and use the Camera and Library tabs |
+| Use the camera as a webcam | **X WEBCAM** | `uv run fujisync webcam` |
+| Watch live view in the browser | **X WEBCAM** | `uv run fujisync app` and use the Live tab |
+
+fujisync uses the cable whenever it finds the camera on it, and Wi-Fi otherwise. To force one,
+add `--usb` or `--wifi`.
 
 Always **turn the camera off and on again after changing Connection Mode**, with the
 cable plugged in.
@@ -95,13 +103,13 @@ fujisync sends the picture to a "virtual camera" that video apps can pick. It us
 
 1. Install OBS, open it, click **Start Virtual Camera**, then quit OBS.
 2. Approve it in **System Settings > General > Login Items & Extensions > Camera Extensions**.
-3. Run `uv run fujisync webcam --usb`, then pick **OBS Virtual Camera** in your video app.
+3. Run `uv run fujisync webcam`, then pick **OBS Virtual Camera** in your video app.
 
 The webcam runs at about 30 frames per second at up to 1024×768. Optional extras:
 `--mirror` flips the picture, and `--size 640` or `--size 320` with `--quality basic`
 use less bandwidth.
 
-**Over USB, live view has no shutter or exposure buttons.** In X WEBCAM mode the camera
+**Over USB, live view has no shutter button or shooting settings.** In X WEBCAM mode the camera
 doesn't let a computer change those settings. Use the dials on the camera, or use Wi-Fi
 instead. The Live tab shows the picture size, quality and battery level instead.
 
@@ -124,9 +132,9 @@ instead. The Live tab shows the picture size, quality and battery level instead.
 Everything in the app can also be done from the terminal:
 
 ```sh
-uv run fujisync sync [--usb]          # fetch thumbnails of everything on the card
-uv run fujisync download [--usb]      # download every photo you don't have yet
-uv run fujisync list [--usb]          # list what's on the card
+uv run fujisync sync                  # fetch thumbnails of everything on the card
+uv run fujisync download              # download every photo you don't have yet
+uv run fujisync list                  # list what's on the card
 uv run fujisync stats --png --html    # print your stats and save them as an image and a web page
 uv run fujisync --help                # all commands and options
 ```
@@ -167,7 +175,7 @@ uv run pytest   # runs against a fake camera, no hardware needed
 | `src/fujisync/metadata/` | EXIF and Fuji MakerNote reader |
 | `src/fujisync/library/` | SQLite index of downloaded photos, as a pandas DataFrame |
 | `src/fujisync/stats/` | Analysis (scipy) and charts (plotly, seaborn) |
-| `src/fujisync/web/` | HTTP server, routes, live view sessions (`live`, `usblive`), `static/` front end |
+| `src/fujisync/web/` | HTTP server, routes, live view sessions (`live`, `usblive`), `static/` front end (built on the design system in `static/style/`) |
 | `src/fujisync/webcam.py` | Virtual webcam (pyvirtualcam) |
 
 The protocol work builds on [libfuji](https://github.com/petabyt/libfuji).
@@ -180,6 +188,12 @@ The protocol work builds on [libfuji](https://github.com/petabyt/libfuji).
   DHCP first, then fall back to a random static address; Linux always uses one, checked for
   conflicts.
 - **Remote mode.** Setting `DF22` (GetObjectVersion) never gets a reply.
+- **Settings menus (remote mode).** `0x902B` lists the settings and the values each one takes.
+  Film simulation `D001`, white balance `5005`, ISO `D02A` (top bit = Auto, up to that value) and
+  exposure compensation `5010` are written with SetDevicePropValue. Shutter speed is read from
+  `D240` (top bit = 1/x s, low bits x 1000; all ones = the camera is choosing).
+- **Photo preview (remote mode).** After InitiateCapture, poll `0x9022`: it's empty, or still the
+  previous photo, until the new 640x480 JPEG is ready (about 1.7 s).
 - **Step commands.** `StepShutterSpeed`, `StepFNumber` and `StepExposureBias` take a direction
   flag (`1` up, `0` down), one 1/3-stop click each.
 - **USB live view (X WEBCAM mode).** Set PriorityMode `D207` = 2, then InitiateOpenCapture.

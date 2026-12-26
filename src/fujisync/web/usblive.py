@@ -109,6 +109,15 @@ class UsbLiveSession:
     def exposure(self):
         raise RuntimeError("Exposure controls aren't available over USB in X WEBCAM mode")
 
+    def preview(self):
+        self.shoot()
+
+    def controls(self):
+        self.exposure()
+
+    def choose(self, setting, value):
+        self.exposure()
+
     def step(self, setting, delta):
         self.exposure()
 
